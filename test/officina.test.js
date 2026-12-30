@@ -84,7 +84,8 @@ test('i pezzi impossibili vengono rifiutati con un motivo', () => {
   no('vite', { d:100, passo:.4 }, /Passo troppo fine/);
   no('vite', { L:240, d:20 }, /stampante arriva/);
   no('vite', { testa:'cilindrica', chiave:12.9 }, /attorno alla brugola|fra brugola/);
-  no('dado', { s:8 }, /fra filetto ed esterno/);
+  no('dado', { s:8 }, /troppo stretto.*più di 8,3 mm/);
+  no('vite', { conDado:true, dadoS:8 }, /troppo stretto/);
   no('rondella', { foro:20 }, /fra foro/);
   no('piastra', { nx:20 }, /fra un foro/);
   no('ingranaggio', { foroD:60 }, /fondo dei denti/);
@@ -148,6 +149,24 @@ test('ogni dado si può fare alto da mezzo millimetro in su, qualunque sia il di
   assert.equal(v.p.dadoH, 5.56);
   vicino(costruisci(C.imposta(v, 'dadoH', .5)).parti[1].Z, .5, 1e-3);
   assert.equal(C.decodifica('o=1&f=vite&d=20&conDado=1').p.dadoH, 18, 'i link senza altezza prendono la norma');
+});
+
+test('larghezza, altezza e filetto del dado si decidono uno per uno', () => {
+  for (const tipo of ['esagonale', 'quadro', 'zigrinato']){
+    let s = con('dado', { tipo, s:25, m:4 });
+    for (const [d, passo] of [[6, 1], [10, 1.5], [6.35, 1.27]]){
+      s = C.impostaMisura(s, d, passo);
+      assert.deepEqual([s.p.d, s.p.passo, s.p.s, s.p.m], [d, passo, 25, 4], 'il filetto non tocca le misure scelte');
+      const { Y, Z } = costruisci(s).parti[0];
+      vicino(Y, 25, .1, tipo); vicino(Z, 4, 1e-3);
+    }
+    assert.equal(C.fuoriNorma(s), true);
+    const n = C.ripristina(s);
+    assert.equal(C.fuoriNorma(n), false);
+    assert.equal(n.p.m, 5.56);
+  }
+  const v = costruisci(C.impostaMisura(con('vite', { conDado:true, dadoS:30, dadoH:3 }), 12));
+  vicino(v.parti[1].Y, 30, .02, 'dado abbinato'); vicino(v.parti[1].Z, 3, 1e-3);
 });
 
 test('le misure in pollici UNC e UNF hanno quote americane, non metriche arrotondate', () => {

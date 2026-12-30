@@ -168,13 +168,14 @@ export const FAMIGLIE = {
       ]),
       sez('Insieme', [
         si('conDado', 'Aggiungi il dado', false),
+        num('dadoS', 'Larghezza del dado', 13, .5, 200, .1, { se: p => p.conDado }),
         num('dadoH', 'Altezza del dado', 6.8, .5, 150, .1, { se: p => p.conDado }),
         si('conRondella', 'Aggiungi la rondella', false),
         copie,
       ]),
     ],
     auto(p){
-      const n = norma(p.d), q = { passo: n.passo, Lf: p.L, dadoH: n.dadoH };
+      const n = norma(p.d), q = { passo: n.passo, Lf: p.L, dadoS: n.dadoS, dadoH: n.dadoH };
       const T = {
         esagonale:  [n.chiave, n.testaH],
         cilindrica: [n.cilD, p.d],
@@ -201,18 +202,19 @@ export const FAMIGLIE = {
   dado: {
     nome:'Dado', nota:'esagonale, cieco, flangiato, a farfalla',
     sezioni: [
-      sez('Filetto', [...campiFiletto(), gioco()]),
-      sez('Corpo', [
+      sez('Dado', [
         sel('tipo', 'Forma', 'esagonale', [['esagonale', 'Esagonale'], ['quadro', 'Quadro'],
           ['flangiato', 'Flangiato'], ['cieco', 'Cieco'], ['zigrinato', 'Zigrinato'], ['farfalla', 'A farfalla']]),
-        num('s', 'Chiave', 13, .5, 200, .1, {
-          etichetta: p => ['zigrinato', 'farfalla'].includes(p.tipo) ? 'Diametro esterno' : 'Chiave (fra i piani)' }),
+        num('s', 'Larghezza del dado', 13, .5, 200, .1, {
+          etichetta: p => ['zigrinato', 'farfalla'].includes(p.tipo) ? 'Diametro del dado' : 'Larghezza del dado',
+          nota:'da una faccia a quella opposta: è la misura della chiave' }),
         num('m', 'Altezza del dado', 6.8, .5, 150, .1, {
           etichetta: p => p.tipo === 'cieco' ? 'Altezza senza cupola' : 'Altezza del dado' }),
         num('flangiaD', 'Diametro flangia', 18, .5, 210, .1, { se: p => p.tipo === 'flangiato' }),
         num('flangiaH', 'Spessore flangia', 1.5, .1, 30, .1, { se: p => p.tipo === 'flangiato' }),
-        copie,
       ]),
+      sez('Filetto', [...campiFiletto(), gioco()]),
+      sez('Insieme', [copie]),
     ],
     auto(p){
       const n = norma(p.d);
@@ -479,17 +481,29 @@ export function imposta(stato, chiave, valore){
   return { ...stato, p };
 }
 
-/** Riporta alla norma tutte le quote derivate (scelta di una misura dal menu).
+/** Scelta di una misura dal menu: cambia il filetto e, come per il diametro,
+    le sole quote ancora di norma. Un dado largo 20 resta largo 20 da M6 a M10.
     `passo` serve dove lo stesso diametro ha più serie: 1/4"-20 e 1/4"-28. */
 export function impostaMisura(stato, d, passo){
-  const s = { ...stato, p: { ...stato.p, d } };
-  const auto = FAMIGLIE[s.fam].auto?.(s.p) ?? {};
-  for (const [k, v] of Object.entries(auto)) if (k !== 'Lf' && k !== 'impronta') s.p[k] = v;
-  if (passo && 'passo' in s.p) s.p.passo = passo;
-  /* seconda passata: la profondità dell'impronta segue la testa appena scritta */
-  const bis = FAMIGLIE[s.fam].auto?.(s.p) ?? {};
-  for (const k of ['chiave', 'improntaP']) if (k in bis) s.p[k] = bis[k];
+  const s = imposta(stato, 'd', d);
+  if ('passo' in s.p) s.p.passo = passo ?? norma(s.p.d).passo;
   return s;
+}
+
+/* filetto parziale e impronta sono scelte, non quote; il passo lo decide il menu */
+const SCELTE = ['Lf', 'impronta', 'passo'];
+/** Riporta alla norma del diametro tutte le quote scritte a mano. */
+export function ripristina(stato){
+  const s = { ...stato, p: { ...stato.p } }, campi = campiDi(s.fam);
+  for (let giro = 0; giro < 3; giro++)
+    for (const [k, v] of Object.entries(FAMIGLIE[s.fam].auto?.(s.p) ?? {}))
+      if (!SCELTE.includes(k)) s.p[k] = sanaCampo(campi.find(f => f.k === k), v);
+  return s;
+}
+/** Vero se una quota visibile è diversa da quella di norma. */
+export function fuoriNorma(stato){
+  const n = ripristina(stato).p;
+  return campiDi(stato.fam).some(f => (f.se?.(stato.p) ?? true) && n[f.k] !== stato.p[f.k]);
 }
 
 export function codifica({ fam, p, solidi }){
@@ -579,6 +593,7 @@ function verificaVite(p, r){
   if (svasata && p.L < h + Math.min(2, .25 * p.d)) r.errori.push('Vite più corta della sua testa svasata.');
   const gambo = p.L - (svasata ? h : 0);
   if (p.Lf > gambo + .01 && !svasata) r.avvisi.push('Il tratto filettato supera il gambo: filettata tutta.');
+  if (p.conDado) dadoLargo(p, p.dadoS, r);
   if (tot / p.d > 12) r.avvisi.push('Molto snella: stampala con il bordo (è già nel 3MF).');
   if (p.impronta === 'nessuna') return;
 
@@ -603,10 +618,16 @@ function verificaVite(p, r){
   if (p.improntaP + rk > tot - Math.min(1, .12 * tot)) r.errori.push('La brugola attraversa tutta la vite.');
 }
 
+/** La larghezza è libera, ma il foro ci deve stare dentro: si dice da quanto. */
+function dadoLargo(p, s, r){
+  const mm = s / 2 - p.d / 2 - p.gioco;
+  if (mm < PARETE_MIN) r.errori.push(`Dado troppo stretto per questo filetto: serve più di ${it(Math.ceil((p.d + 2 * p.gioco + 2 * PARETE_MIN) * 10) / 10)} mm.`);
+  else parete(r, mm, 'fra filetto ed esterno del dado');
+}
+
 function verificaDado(p, r){
   filettoStampabile(p, r);
-  const rf = p.d / 2 + p.gioco;
-  parete(r, p.s / 2 - rf, 'fra filetto ed esterno');
+  dadoLargo(p, p.s, r);
   if (p.tipo === 'flangiato'){
     if (p.flangiaH >= p.m) r.errori.push('La flangia è più alta del dado.');
     if (p.flangiaD <= p.s) r.avvisi.push('La flangia non sporge dal dado.');
