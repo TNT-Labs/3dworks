@@ -4,6 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
@@ -313,6 +314,28 @@ test('il pezzo libero si compone nella pagina e il link lo riapre uguale', async
   await page.goto(url);
   await page.waitForFunction(() => document.getElementById('capTxt').textContent.includes('90 × 30 × 20'), null, { timeout: SLOW });
   assert.equal(await page.inputValue('#s3_a'), '90');
+});
+
+test("un file del motore rimasto in cache da una versione vecchia non blocca l'Officina", async () => {
+  /* la prima risposta è un modulo che non combacia, cacheabile per un'ora:
+     è ciò che resta nel browser dopo un aggiornamento */
+  const app = createApp();
+  let vecchi = 0;
+  const s = createServer((req, res) => {
+    if (req.url === '/js/officina/geometria.js' && !vecchi++){
+      res.writeHead(200, { 'Content-Type':'text/javascript', 'Cache-Control':'public, max-age=3600' });
+      return res.end("import { nonEsistePiu } from './catalogo.js'; export const creaOfficina = nonEsistePiu;");
+    }
+    app(req, res);
+  }).listen(0);
+  await new Promise(r => s.once('listening', r));
+  const p = await browser.newPage();
+  try{
+    await p.goto(`http://127.0.0.1:${s.address().port}/officina.html`);
+    await p.waitForFunction(() => /Vite M8|non è partito/.test(document.getElementById('capTxt').textContent), null, { timeout: SLOW });
+    assert.match(await p.textContent('#capTxt'), /Vite M8/);
+    assert.ok(vecchi >= 2, 'il file vecchio è stato riscaricato');
+  } finally { await p.close(); s.close(); s.closeAllConnections(); }
 });
 
 test('nessun errore JavaScript lungo tutto il percorso', () => {
