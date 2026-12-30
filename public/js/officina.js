@@ -3,7 +3,7 @@
    Il modulo nasce dal catalogo: aggiungere una famiglia là la fa comparire
    qui. Tutta la geometria sta nel Worker; niente viene spedito al server.
    ===================================================================== */
-import { FAMIGLIE, FAMIGLIA_KEYS, MISURE, OPERAZIONI, POSA, SOLIDI, SOLIDI_MAX, altezzaTesta, codifica, decodifica,
+import { FAMIGLIE, FAMIGLIA_KEYS, MISURE, OPERAZIONI, POLLICI, POSA, SOLIDI, SOLIDI_MAX, altezzaTesta, codifica, decodifica, frazione,
          imposta, impostaMisura, it, nomeFile, nuovoSolido, nuovoStato, profiloFiletto, sanaSolido, titolo } from './officina/catalogo.js';
 import { ScenaPezzi } from './officina/scena.js';
 import { saveBlob } from './exporter.js';
@@ -83,8 +83,8 @@ function scheda(r){
     ...r.parti.map(q => [r.parti.length > 1 ? q.nome : 'Ingombro', `${mm(q.X)} × ${mm(q.Y)} × ${mm(q.Z)} mm`]),
     ...datiFiletto(),
     ['Pezzi sul piatto', String(r.piatto.posti.length)],
-    ['Volume', `${it((r.volume / 1000).toFixed(r.volume < 1e4 ? 2 : 1))} cm³`],
-    ['Peso massimo in PETG', `${it((r.volume / 1000 * DENSITA_PETG).toFixed(r.volume < 1e4 ? 1 : 0))} g`],
+    ['Volume', r.volume < 1000 ? `${it(r.volume.toFixed(r.volume < 10 ? 2 : 0))} mm³` : `${it((r.volume / 1000).toFixed(r.volume < 1e4 ? 2 : 1))} cm³`],
+    ['Peso massimo in PETG', r.volume * DENSITA_PETG < 100 ? 'meno di 0,1 g' : `${it((r.volume / 1000 * DENSITA_PETG).toFixed(r.volume < 1e4 ? 1 : 0))} g`],
   ] : [];
   $('misure').replaceChildren(...righe.map(([k, v]) => crea('div', { class:'row' },
     crea('span', { class:'k' }, k), crea('span', { class:'dots' }), crea('span', { class:'v' }, v))));
@@ -95,7 +95,7 @@ function scheda(r){
   $('stage').classList.toggle('superato', !r.parti);
   pulsante();
 }
-const mm = v => it(v.toFixed(1));
+const mm = v => it(v.toFixed(v < 5 ? 2 : 1));
 
 function datiFiletto(){
   const { fam, p } = stato;
@@ -103,6 +103,8 @@ function datiFiletto(){
   if (fam !== 'vite' && !interno) return [];
   const f = profiloFiletto(p, interno);
   const out = [['Filetto stampato', `Ø ${it(2 * (interno ? f.rMin : f.rMax))} / ${it(2 * (interno ? f.rMax : f.rMin))} mm`]];
+  const inch = fam === 'vite' && POLLICI.some(q => q.d === p.d) && frazione(p.L);
+  if (inch) out.push(['Lunghezza in pollici', inch]);
   if (fam === 'vite' && p.testa === 'svasata') out.push(['Altezza della testa', `${mm(altezzaTesta(p))} mm`]);
   return out;
 }
@@ -142,8 +144,12 @@ const colora = r => {
 function campoNumero(f){
   const id = 'f_' + f.k, scrivi = v => cambia(imposta(stato, f.k, v));
   const c = casella(id, f, () => stato.p[f.k], scrivi);
-  const r = crea('input', { type:'range', min:f.min, max:f.max, step:f.step, tabIndex:-1, 'aria-hidden':'true' });
-  r.addEventListener('input', () => scrivi(r.value));
+  /* Da 0,5 a 200 mm su un cursore di 300 pixel le misure piccole starebbero
+     tutte nel primo: sulle corse lunghe la scala è fitta in basso. */
+  const E = (f.max - f.min) / f.step > 500 ? 2.5 : 1, corsa = f.max - f.min;
+  const r = crea('input', { type:'range', min:0, max:1000, step:E > 1 ? 1 : 'any', tabIndex:-1, 'aria-hidden':'true' });
+  const daCursore = () => +(Math.round((f.min + corsa * (r.value / 1000) ** E) / f.step) * f.step).toFixed(3);
+  r.addEventListener('input', () => scrivi(daCursore()));
   const lab = crea('label', { htmlFor:id }, f.label);
   const el = crea('div', { class:'ctl' },
     crea('div', { class:'lr' }, lab, crea('span', { class:'valore' }, c.el, crea('i', {}, f.u))), r,
@@ -151,7 +157,9 @@ function campoNumero(f){
   return { el, aggiorna(){
     el.hidden = !(f.se?.(stato.p) ?? true);
     if (f.etichetta) lab.textContent = f.etichetta(stato.p);
-    c.aggiorna(); r.value = stato.p[f.k]; colora(r);
+    c.aggiorna();
+    if (document.activeElement !== r || daCursore() !== stato.p[f.k]) r.value = 1000 * ((stato.p[f.k] - f.min) / corsa) ** (1 / E);
+    colora(r);
   } };
 }
 
@@ -169,10 +177,19 @@ function campoSi(f){
 }
 
 function campoMisura(f){
-  const s = selettore('misura', [['', 'Su misura'], ...MISURE.map(d => [String(d), 'M' + d])],
-    v => { if (v) cambia(impostaMisura(stato, +v), { subito:true }); else { s.blur(); $('f_' + f.k).focus(); $('f_' + f.k).select(); } });
+  /* senza passo (la rondella) UNC e UNF sono la stessa misura */
+  const conPasso = 'passo' in stato.p;
+  const gruppi = [['Metriche', MISURE.map(d => [String(d), 'M' + d])],
+    ...(conPasso ? [0, 1].map(i => [['Pollici UNC (passo grosso)', 'Pollici UNF (passo fine)'][i],
+        POLLICI.map(q => [`${q.d}|${q.serie[i].passo}`, `${q.nome}-${q.serie[i].tpi} ${q.serie[i].tipo}`])])
+      : [['Pollici', POLLICI.map(q => [String(q.d), q.nome])]])];
+  const s = selettore('misura', [['', 'Su misura']],
+    v => { if (v) cambia(impostaMisura(stato, ...v.split('|').map(Number)), { subito:true }); else { s.blur(); $('f_' + f.k).focus(); $('f_' + f.k).select(); } });
+  s.append(...gruppi.map(([label, voci]) => crea('optgroup', { label }, ...voci.map(([v, t]) => crea('option', { value:v }, t)))));
+  const voci = new Set([...s.options].map(o => o.value));
+  const corrente = ({ d, passo }) => [String(d), `${d}|${passo}`].find(v => voci.has(v)) ?? '';
   const el = crea('div', { class:'ctl ctl--riga' }, crea('label', { htmlFor:'misura' }, 'Misura'), s);
-  return { el, aggiorna(){ el.hidden = !(f.se?.(stato.p) ?? true); s.value = MISURE.includes(stato.p.d) ? String(stato.p.d) : ''; } };
+  return { el, aggiorna(){ el.hidden = !(f.se?.(stato.p) ?? true); s.value = corrente(stato.p); } };
 }
 
 function modulo(){

@@ -313,7 +313,7 @@ export class Stage {
 
     if (this.intro){
       this.camera.position.lerp(this.camHome, 1 - Math.exp(-dt * 2.2));
-      if (this.camera.position.distanceTo(this.camHome) < 1.5) this.intro = false;
+      if (this.camera.position.distanceTo(this.camHome) < Math.min(1.5, this.camHome.length() * .005)) this.intro = false;
     }
 
     const h = this.model.slots[0].ctx.Ht || 160;

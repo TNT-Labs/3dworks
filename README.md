@@ -167,7 +167,8 @@ funzione in `geometria.js`.
 
 **Le quote seguono il diametro finché non le tocchi.** Scegliendo M8 si compilano
 passo, chiave, testa e dado (ISO 261, 4014, 4032, 4762, 7089). Con un diametro non
-normalizzato sono interpolate. Una quota scritta a mano resta com'è.
+normalizzato sono interpolate. Ci sono anche le misure in pollici UNC e UNF, da #8 a 1"
+(ASME B18.2.1, B18.2.2, B18.3): `1/4"-20 UNC` è nel menu Misura. Una quota scritta a mano resta com'è.
 
 **I solidi si combinano con [Manifold](https://github.com/elalish/manifold)**
 (WebAssembly, Apache-2.0, vendorizzato come Three.js), che produce mesh chiuse per

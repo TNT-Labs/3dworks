@@ -284,6 +284,14 @@ test("l'Officina costruisce una vite su misura e la fa scaricare, senza account"
   const [d] = await Promise.all([page.waitForEvent('download', { timeout: SLOW }), page.click('#dl')]);
   assert.equal(d.suggestedFilename(), 'officina-vite-m10x45.5.3mf');
 
+  /* pollici: la voce resta selezionata e il passo distingue UNC da UNF */
+  await page.selectOption('#misura', { label:'1/4"-28 UNF' });
+  await scheda('Vite 1/4"-28 UNF');
+  await page.selectOption('#misura', { label:'1/4"-20 UNC' });
+  await scheda('Vite 1/4"-20 UNC');
+  assert.equal(await page.inputValue('#f_passo'), '1.27');
+  assert.equal(await page.inputValue('#misura'), '6.35|1.27');
+
   /* un pezzo impossibile lo dice e non si scarica */
   await page.fill('#f_testaD', '5');
   await page.waitForSelector('#avvisi .notice--bad', { timeout: SLOW });

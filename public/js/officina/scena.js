@@ -53,8 +53,11 @@ export class ScenaPezzi extends Stage {
   #inquadra(raggio, Z){
     this.raggio = raggio;
     const stretto = Math.min(1, this.camera.aspect || 1);
-    const dist = Math.min(940, Math.max(24, raggio * 3.2 / stretto));
-    this.controls.minDistance = Math.max(6, raggio * 1.15);
+    const dist = Math.min(940, Math.max(2, raggio * 3.2 / stretto));
+    this.controls.minDistance = Math.max(.8, raggio * 1.15);
+    /* un dado da un millimetro si guarda da tre: il piano vicino lo segue */
+    this.camera.near = Math.min(1, raggio * .1);
+    this.camera.updateProjectionMatrix();
     this.camHome.copy(VISTA).multiplyScalar(dist);
     this.camHome.y += Z * .45;
     this.intro = true;
@@ -63,7 +66,7 @@ export class ScenaPezzi extends Stage {
   /* la mappa d'ombra dello Stage copre tutto il piatto: su una M5 le ombre
      sarebbero più grosse del filetto */
   #ombre(raggio){
-    const e = Math.min(280, Math.max(40, raggio * 2.2)), c = this.key.shadow.camera;
+    const e = Math.min(280, Math.max(4, raggio * 2.2)), c = this.key.shadow.camera;
     c.left = -e; c.right = e; c.top = e; c.bottom = -e;
     c.updateProjectionMatrix();
     this.key.shadow.normalBias = 2.2 * e / 280;

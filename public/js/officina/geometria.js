@@ -7,7 +7,7 @@
    Z in alto, pezzo appoggiato a z = 0. Nessun DOM: gira nel Worker e nei test.
    ===================================================================== */
 import { FAMIGLIE, PIATTO, SOLIDI, altezzaTesta, haFori, norma, nuovoStato, profiloFiletto,
-         raggioBombata, svasoD, verifica, titolo, it, siglaD } from './catalogo.js';
+         raggioBombata, svasoD, verifica, titolo, it, sigla } from './catalogo.js';
 
 const TAU = Math.PI * 2;
 const MARGINE = 5, SPAZIO = 6;
@@ -132,7 +132,9 @@ export function creaOfficina(wasm){
   /** Foro filettato da z=0 a h, con invito a 45° alle estremità aperte. */
   function foroFiletto(p, h, cieco = false){
     const { m, f } = filetto(p, cieco ? h + 1 : h + 2, -1, true);
-    const inv = f.rMax - f.rMin + .2, R = f.rMax + .2;
+    /* su un dado sottile gli inviti non devono mangiarsi il filetto: insieme
+       prendono al massimo metà dell'altezza */
+    const prof = f.rMax - f.rMin, inv = Math.min(prof + Math.min(.2, prof * .3), h / 4), R = f.rMin + inv;
     const pezzi = [m, cil(R + 1, inv + 1, -1, R - inv)];
     if (cieco) pezzi.push(cil(f.rMax, f.rMax * .95, h - .01, f.rMax * .05));
     else pezzi.push(cil(R - inv, inv + 1, h - inv, R + 1));
@@ -224,7 +226,7 @@ export function creaOfficina(wasm){
     else if (p.tipo === 'zigrinato') corpo = zigrinato(s, m);
     else if (p.tipo === 'flangiato') corpo = unisci([esa(false, true), cil(p.flangiaD / 2, p.flangiaH)]);
     else if (p.tipo === 'farfalla'){
-      const t = Math.max(1.6, .32 * p.d), l = 1.15 * p.d, H = m * 1.7, r = Math.min(l, H) * .4;
+      const t = Math.max(Math.min(1.6, .5 * p.d), .32 * p.d), l = 1.15 * p.d, H = m * 1.7, r = Math.min(l, H) * .4;
       const xi = R * .7, xe = R + l;
       const ala = seg => {
         const asse = K(K(Manifold.cylinder(t, r, r, 48, true)).rotate(90, 0, 0));
@@ -375,7 +377,7 @@ export function creaOfficina(wasm){
           s.p.s = Math.max(s.p.s, +(p.d + 2 * p.gioco + 2.4).toFixed(1));
           out.push({ nome: titolo(s), m: dado(s.p), stato: s });
         }
-        if (p.conRondella){ const s = insieme('rondella', {}); out.push({ nome:`Rondella ${siglaD(p.d)}`, m: rondella(s.p), stato: s }); }
+        if (p.conRondella){ const s = insieme('rondella', {}); out.push({ nome:`Rondella ${sigla(p)}`, m: rondella(s.p), stato: s }); }
         return out;
       }
       case 'dado': return uno(dado(p));

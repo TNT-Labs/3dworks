@@ -48,7 +48,7 @@ test('le misure M danno le quote di norma, le altre stanno in mezzo', () => {
   assert.deepEqual([m8.passo, m8.chiave, m8.dadoH, m8.brugola, m8.ronForo], [1.25, 13, 6.8, 6, 8.4]);
   const nove = C.norma(9);
   assert.ok(nove.chiave > 13 && nove.chiave < 16 && nove.passo > 1.25 && nove.passo < 1.5);
-  assert.ok(C.norma(2).chiave < 5.5 && C.norma(100).chiave > 95);
+  assert.ok(C.norma(1).chiave < 3.2 && C.norma(100).chiave > 95);
 });
 
 test('le quote derivate seguono il diametro, quelle scritte a mano no', () => {
@@ -71,7 +71,7 @@ test('ogni stato sopravvive al link, e un link storpiato non rompe nulla', () =>
   }
   for (const l of ['', 'o=2&f=vite', 'o=1&f=constructor', 'o=1&f=__proto__', 'v=1&h=185']) assert.equal(C.decodifica(l), null, l);
   const s = C.decodifica('o=1&f=vite&d=1e9&L=-4&passo=ciao&testa=boh&copie=2.6');
-  assert.deepEqual([s.p.d, s.p.L, s.p.passo, s.p.testa, s.p.copie], [100, 3, 1.25, 'esagonale', 3]);
+  assert.deepEqual([s.p.d, s.p.L, s.p.passo, s.p.testa, s.p.copie], [100, .5, 1.25, 'esagonale', 3]);
   const l = C.decodifica('o=1&f=libero&s=constructor_x_9&s=cil_meno_1e9' + '&s=box'.repeat(60));
   assert.equal(l.solidi.length, C.SOLIDI_MAX);
   assert.deepEqual([l.solidi[0].tipo, l.solidi[0].op, l.solidi[1].a], ['box', 'piu', 250]);
@@ -105,7 +105,7 @@ test('ogni famiglia e ogni variante escono chiuse e appoggiate sul piatto', () =
   }
 });
 
-test('dalla M3 alla M64 vite e dado hanno le misure chieste', () => {
+test('dalla M1,6 alla M64 vite e dado hanno le misure chieste', () => {
   for (const d of C.MISURE){
     const r = costruisci(C.impostaMisura(con('vite', { L:Math.min(180, d * 3), conDado:true }), d));
     const n = C.norma(d);
@@ -119,6 +119,43 @@ test('un diametro qualsiasi va bene quanto una misura M', () => {
   const r = costruisci(con('vite', { d:9.3, L:41.5, Lf:20, testa:'nessuna' }));
   vicino(r.parti[0].X, 9.3 - .2, .02, 'diametro meno il gioco sui due lati');
   vicino(r.parti[0].Z, 41.5, .001, 'lunghezza');
+});
+
+test('un dado si può fare piccolo quanto si vuole, fino a mezzo millimetro', () => {
+  for (const d of [.5, .8, 1, 1.6, 2, 3, 5]) for (const tipo of ['esagonale', 'quadro', 'flangiato', 'cieco', 'zigrinato', 'farfalla']){
+    const r = costruisci(con('dado', { d, tipo }));
+    if (tipo === 'esagonale' && d < 5) assert.ok(r.parti[0].X < 10);
+  }
+  const mini = costruisci(con('dado', { d:.5, m:.5 }));
+  vicino(mini.parti[0].Z, .5, 1e-4, 'altezza');
+  assert.match(mini.avvisi.join(), /ugello più piccolo/);
+  /* un dado M8 alto mezzo millimetro ha ancora un filetto, non un foro svasato */
+  const s = con('dado', { m:.5 }), f = C.profiloFiletto(s.p, true), { pos } = costruisci(s).parti[0];
+  let rMin = Infinity; for (let i = 0; i < pos.length; i += 3) rMin = Math.min(rMin, Math.hypot(pos[i], pos[i+1]));
+  vicino(rMin, f.rMin, .02, 'cresta del filetto interno');
+  for (const d of [.5, 1, 2]) for (const testa of ['esagonale', 'cilindrica', 'svasata', 'nessuna'])
+    costruisci(con('vite', { d, L:3 * d, testa, gioco:.02 }));
+});
+
+test('le misure in pollici UNC e UNF hanno quote americane, non metriche arrotondate', () => {
+  const quarto = C.impostaMisura(con('vite', { conDado:true, conRondella:true, L:25.4 }), 6.35, 1.27);
+  assert.deepEqual([quarto.p.passo, quarto.p.testaD, quarto.p.testaH], [1.27, 11.11, 3.97]);
+  assert.equal(C.titolo(quarto), 'Vite 1/4"-20 UNC × 25,4');
+  const r = costruisci(quarto);
+  vicino(r.parti[0].Y, 11.11, .02, 'chiave da 7/16"');
+  vicino(r.parti[1].Z, 5.56, .01, 'dado da 7/32"');
+  assert.deepEqual(r.parti.map(p => p.nome).slice(1), ['Dado 1/4"-20 UNC', 'Rondella 1/4"-20 UNC']);
+  assert.equal(C.nomeFile(quarto, 'stl'), 'officina-vite-1-4-20-uncx25.4.stl');
+  /* scrivere a mano 6,35 porta alle stesse quote */
+  assert.equal(C.titolo(con('vite', { d:6.35 })), 'Vite 1/4"-20 UNC × 30');
+  assert.equal(C.titolo(con('vite', { d:6.35, passo:1 })), 'Vite Ø6,35 × 30');
+  assert.deepEqual([25.4, 31.75, 12.7, 30].map(C.frazione), ['1"', '1 1/4"', '1/2"', null]);
+  for (const q of C.POLLICI) for (const s of q.serie) for (const testa of ['esagonale', 'cilindrica', 'svasata']){
+    const v = C.impostaMisura(con('vite', { testa, L:40, conDado:testa === 'esagonale' }), q.d, s.passo);
+    assert.deepEqual(C.decodifica(C.codifica(v)), v);
+    assert.equal(C.titolo(v), `Vite ${q.nome}-${s.tpi} ${s.tipo} × 40`);
+    costruisci(v);
+  }
 });
 
 test('il filetto ha passo, diametri e verso richiesti', () => {
