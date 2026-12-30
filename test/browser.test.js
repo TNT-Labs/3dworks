@@ -292,6 +292,9 @@ test("l'Officina costruisce una vite su misura e la fa scaricare, senza account"
   assert.equal(await page.inputValue('#f_passo'), '1.27');
   assert.equal(await page.inputValue('#misura'), '6.35|1.27');
 
+  await page.fill('#f_dadoH', '0.5');
+  await page.waitForFunction(() => /× 0,5 mm/.test(document.getElementById('misure').textContent), null, { timeout: SLOW });
+
   /* un pezzo impossibile lo dice e non si scarica */
   await page.fill('#f_testaD', '5');
   await page.waitForSelector('#avvisi .notice--bad', { timeout: SLOW });

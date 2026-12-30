@@ -168,12 +168,13 @@ export const FAMIGLIE = {
       ]),
       sez('Insieme', [
         si('conDado', 'Aggiungi il dado', false),
+        num('dadoH', 'Altezza del dado', 6.8, .5, 150, .1, { se: p => p.conDado }),
         si('conRondella', 'Aggiungi la rondella', false),
         copie,
       ]),
     ],
     auto(p){
-      const n = norma(p.d), q = { passo: n.passo, Lf: p.L };
+      const n = norma(p.d), q = { passo: n.passo, Lf: p.L, dadoH: n.dadoH };
       const T = {
         esagonale:  [n.chiave, n.testaH],
         cilindrica: [n.cilD, p.d],
@@ -206,7 +207,8 @@ export const FAMIGLIE = {
           ['flangiato', 'Flangiato'], ['cieco', 'Cieco'], ['zigrinato', 'Zigrinato'], ['farfalla', 'A farfalla']]),
         num('s', 'Chiave', 13, .5, 200, .1, {
           etichetta: p => ['zigrinato', 'farfalla'].includes(p.tipo) ? 'Diametro esterno' : 'Chiave (fra i piani)' }),
-        num('m', 'Altezza filettata', 6.8, .5, 150, .1),
+        num('m', 'Altezza del dado', 6.8, .5, 150, .1, {
+          etichetta: p => p.tipo === 'cieco' ? 'Altezza senza cupola' : 'Altezza del dado' }),
         num('flangiaD', 'Diametro flangia', 18, .5, 210, .1, { se: p => p.tipo === 'flangiato' }),
         num('flangiaH', 'Spessore flangia', 1.5, .1, 30, .1, { se: p => p.tipo === 'flangiato' }),
         copie,
@@ -216,7 +218,9 @@ export const FAMIGLIE = {
       const n = norma(p.d);
       return { passo: n.passo,
         s: { zigrinato: arr(2 * p.d), farfalla: arr(1.8 * p.d) }[p.tipo] ?? n.dadoS,
-        m: n.dadoH, flangiaD: arr(2.2 * p.d), flangiaH: arr(Math.max(Math.min(1.2, .3 * p.d), .16 * p.d)) };
+        m: n.dadoH, flangiaD: arr(2.2 * p.d), 
+        /* la flangia resta sotto metà del dado, anche quando è una lamina */
+        flangiaH: arr(Math.min(.5 * p.m, Math.max(Math.min(1.2, .3 * p.d), .16 * p.d))) };
     },
     titolo: p => `Dado ${sigla(p)}`,
     verifica: verificaDado,
@@ -502,6 +506,10 @@ export function decodifica(str){
   if (q.get('o') !== OFF_V || !Object.hasOwn(FAMIGLIE, q.get('f') ?? '')) return null;
   const s = nuovoStato(q.get('f'));
   for (const f of campiDi(s.fam)) if (q.has(f.k)) s.p[f.k] = sanaCampo(f, q.get(f.k));
+  /* un link più vecchio di un campo non lo contiene: vale la norma del SUO
+     diametro, non quella del pezzo di partenza */
+  for (const [k, v] of Object.entries(FAMIGLIE[s.fam].auto?.(s.p) ?? {}))
+    if (!q.has(k)) s.p[k] = sanaCampo(campiDi(s.fam).find(f => f.k === k), v);
   if (s.fam === 'libero') s.solidi = q.getAll('s').slice(0, SOLIDI_MAX).map(t => {
     const v = t.split('_');
     const o = { tipo: v[0], op: v[1] };

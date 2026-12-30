@@ -372,8 +372,7 @@ export function creaOfficina(wasm){
         };
         if (p.conDado){
           /* il dado prende dalla vite tutto ciò che deve combaciare */
-          const s = insieme('dado', { passo:p.passo, filetto:p.filetto, verso:p.verso, gioco:p.gioco });
-          s.p.m = Math.max(s.p.m, 2 * p.passo);
+          const s = insieme('dado', { passo:p.passo, filetto:p.filetto, verso:p.verso, gioco:p.gioco, m:p.dadoH });
           s.p.s = Math.max(s.p.s, +(p.d + 2 * p.gioco + 2.4).toFixed(1));
           out.push({ nome: titolo(s), m: dado(s.p), stato: s });
         }

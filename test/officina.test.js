@@ -137,6 +137,19 @@ test('un dado si può fare piccolo quanto si vuole, fino a mezzo millimetro', ()
     costruisci(con('vite', { d, L:3 * d, testa, gioco:.02 }));
 });
 
+test('ogni dado si può fare alto da mezzo millimetro in su, qualunque sia il diametro', () => {
+  for (const d of [3, 6.35, 8, 20, 48]) for (const m of [.5, 1, 3, 9.5])
+    for (const tipo of ['esagonale', 'quadro', 'flangiato', 'zigrinato', 'cieco', 'farfalla']){
+      const r = costruisci(con('dado', { d, tipo, m }));
+      if (!['cieco', 'farfalla'].includes(tipo)) vicino(r.parti[0].Z, m, 1e-3, `${tipo} Ø${d}`);
+    }
+  /* anche il dado abbinato alla vite */
+  const v = con('vite', { d:6.35, conDado:true });
+  assert.equal(v.p.dadoH, 5.56);
+  vicino(costruisci(C.imposta(v, 'dadoH', .5)).parti[1].Z, .5, 1e-3);
+  assert.equal(C.decodifica('o=1&f=vite&d=20&conDado=1').p.dadoH, 18, 'i link senza altezza prendono la norma');
+});
+
 test('le misure in pollici UNC e UNF hanno quote americane, non metriche arrotondate', () => {
   const quarto = C.impostaMisura(con('vite', { conDado:true, conRondella:true, L:25.4 }), 6.35, 1.27);
   assert.deepEqual([quarto.p.passo, quarto.p.testaD, quarto.p.testaH], [1.27, 11.11, 3.97]);
