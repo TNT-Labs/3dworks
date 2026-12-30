@@ -129,8 +129,12 @@ export function createApp(){
       if (filePath === OFFICINA_WORKER)
         res.set('Content-Security-Policy',
           "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
-      /* il resto (js, css, icona) può stare in cache un'ora e poi rivalidarsi:
-         basta a scaricare il lavoro dal Raspberry senza congelare una versione */
+      /* js e css si rivalidano a ogni visita, come le pagine: con un'ora di
+         cache un aggiornamento restava invisibile dietro Cloudflare (Ctrl+F5
+         non ne svuota il bordo) e moduli di versioni diverse potevano
+         mescolarsi. Con l'ETag un file non cambiato costa un 304 vuoto; il
+         peso vero, Three.js e i caratteri, resta immutabile qui sopra. */
+      if (/\.(js|css)$/.test(filePath)) return res.set('Cache-Control', 'public, no-cache');
       res.set('Cache-Control', 'public, max-age=3600, must-revalidate');
     },
   }));
