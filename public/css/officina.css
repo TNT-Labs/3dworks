@@ -1,0 +1,53 @@
+/* Officina: pannello e scena sono quelli dello studio, qui i soli campi del modulo. */
+#modulo{display:flex;flex-direction:column;gap:22px}
+#modulo:empty{display:none}
+
+.campo{
+  background:var(--panel2);border:1px solid var(--line);border-radius:5px;color:var(--ink);
+  font-size:12px;padding:6px 8px;min-width:0;transition:border-color .15s;
+}
+.campo:focus{border-color:rgba(255,106,43,.55);outline:none}
+.campo.num{font-family:var(--mono);text-align:right;appearance:textfield;-moz-appearance:textfield}
+.campo.num::-webkit-outer-spin-button,.campo.num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+select.campo option{background:var(--panel2);color:var(--ink)}
+
+#panel .lr{align-items:center;gap:10px}
+.valore{display:flex;align-items:center;gap:6px}
+.valore .campo{width:76px}
+.valore i{font-family:var(--mono);font-size:10px;font-style:normal;color:var(--dim);width:18px}
+
+.ctl--riga{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ctl--riga label{font-size:12.5px;color:var(--mut)}
+.ctl--riga select{width:172px}
+.ctl--riga input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc);cursor:pointer;flex:0 0 auto}
+
+.notice--warn{border-color:var(--warn);color:#ecd3a8}
+#avvisi .notice{margin:12px 0 0;padding:4px 0 4px 12px}
+
+/* ---------------------------- pezzo libero ---------------------------- */
+.solido{
+  background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--ok);
+  border-radius:var(--radius);padding:11px;margin-bottom:10px;
+}
+.solido--meno{border-left-color:var(--bad)}
+.solido--comune{border-left-color:var(--warn)}
+.solido .campo{background:var(--panel)}
+.solido-testa{display:flex;gap:8px;margin-bottom:10px}
+.solido-testa .campo{flex:1}
+.quote{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:9px}
+.quote label{font-family:var(--mono);font-size:9.5px;color:var(--mut)}
+.quote span{display:block;margin-bottom:4px;white-space:nowrap}
+.quote .campo{width:100%}
+.solido-azioni{display:flex;gap:6px}
+.mini{
+  border:1px solid var(--line);border-radius:5px;padding:5px 9px;font-size:11px;color:var(--mut);
+  transition:color .15s,border-color .15s;
+}
+.mini:hover:not(:disabled){color:var(--acc);border-color:rgba(255,106,43,.45)}
+.mini:last-child{margin-left:auto}
+
+.viewer-stage canvas{transition:opacity .2s}
+.viewer-stage.superato canvas{opacity:.35}
+
+.stage-caption .dot{flex:0 0 auto;margin-right:2px}
+#famiglie .preset:last-child:nth-child(odd){grid-column:1/-1}

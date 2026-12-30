@@ -1,0 +1,310 @@
+/* =====================================================================
+   OFFICINA · pagina: modulo, anteprima, link e download.
+   Il modulo nasce dal catalogo: aggiungere una famiglia là la fa comparire
+   qui. Tutta la geometria sta nel Worker; niente viene spedito al server.
+   ===================================================================== */
+import { FAMIGLIE, FAMIGLIA_KEYS, MISURE, OPERAZIONI, POSA, SOLIDI, SOLIDI_MAX, altezzaTesta, codifica, decodifica,
+         imposta, impostaMisura, it, nomeFile, nuovoSolido, nuovoStato, profiloFiletto, sanaSolido, titolo } from './officina/catalogo.js';
+import { ScenaPezzi } from './officina/scena.js';
+import { saveBlob } from './exporter.js';
+import { fmtBytes } from './format.js';
+import { toast } from './toast.js';
+
+const $ = id => document.getElementById(id);
+const DENSITA_PETG = 1.27;
+
+function fatale(msg){
+  $('fatalMsg').textContent = msg;
+  $('fatal').style.display = 'flex';
+}
+
+const crea = (tag, attr = {}, ...figli) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attr))
+    k === 'class' ? e.className = v : k in e ? e[k] = v : e.setAttribute(k, v);
+  e.append(...figli);
+  return e;
+};
+
+/* ================= Worker ================= */
+const worker = new Worker('/js/officina/worker.js', { type:'module' });
+const attese = new Map();
+let seq = 0;
+worker.onmessage = ({ data }) => { attese.get(data.id)?.(data); attese.delete(data.id); };
+worker.onerror = e => {
+  e.preventDefault?.();
+  for (const [id, f] of attese) f({ id, ok:false, guasto:true, avvisi:[], errori:[GUASTO] });
+  attese.clear();
+};
+const GUASTO = 'Il motore geometrico non è partito: ricarica la pagina o aggiorna il browser.';
+const chiedi = lavoro => new Promise(ok => {
+  const id = ++seq;
+  attese.set(id, ok);
+  worker.postMessage({ id, ...lavoro });
+});
+
+/* ================= stato ================= */
+let stato = decodifica(location.hash) ?? nuovoStato('vite');
+let taglio = false, formato = '3mf', valido = false, scarico = false;
+let inCorso = false, daRifare = false, inquadra = true, attesa;
+let scena;
+
+function cambia(nuovo, { subito = false } = {}){
+  stato = nuovo;
+  aggiorna();
+  history.replaceState(null, '', '#' + codifica(stato));
+  clearTimeout(attesa);
+  attesa = setTimeout(costruisci, subito ? 0 : 90);
+}
+
+/* un solo lavoro alla volta, e l'ultimo stato vince: trascinando un cursore
+   le richieste non si accodano */
+async function costruisci(){
+  if (inCorso){ daRifare = true; return; }
+  inCorso = true;
+  const mio = codifica(stato);
+  const r = await chiedi({ tipo:'anteprima', stato, taglio });
+  inCorso = false;
+  if (daRifare || mio !== codifica(stato)){ daRifare = false; costruisci(); return; }
+  try{
+    if (r.parti){ scena?.mostra(r, inquadra); inquadra = false; }
+    scheda(r);
+  }catch(err){ console.error(err); scheda({ ok:false, avvisi:[], errori:[String(err.message || err)] }); }
+}
+
+/* ================= scheda ================= */
+function scheda(r){
+  valido = r.ok;
+  const X = r.parti?.[0].X, Y = r.parti?.[0].Y, Z = r.parti?.[0].Z;
+  $('caption').className = 'stage-caption ' + (r.ok ? r.avvisi.length ? 'warn' : 'ok' : 'bad');
+  $('capDot').className = 'dot ' + (r.ok ? r.avvisi.length ? 'warn' : 'ok' : 'bad');
+  $('capTxt').textContent = r.ok ? `${titolo(stato)} · ${mm(X)} × ${mm(Y)} × ${mm(Z)} mm` : r.errori[0];
+  const righe = r.parti ? [
+    ...r.parti.map(q => [r.parti.length > 1 ? q.nome : 'Ingombro', `${mm(q.X)} × ${mm(q.Y)} × ${mm(q.Z)} mm`]),
+    ...datiFiletto(),
+    ['Pezzi sul piatto', String(r.piatto.posti.length)],
+    ['Volume', `${it((r.volume / 1000).toFixed(r.volume < 1e4 ? 2 : 1))} cm³`],
+    ['Peso massimo in PETG', `${it((r.volume / 1000 * DENSITA_PETG).toFixed(r.volume < 1e4 ? 1 : 0))} g`],
+  ] : [];
+  $('misure').replaceChildren(...righe.map(([k, v]) => crea('div', { class:'row' },
+    crea('span', { class:'k' }, k), crea('span', { class:'dots' }), crea('span', { class:'v' }, v))));
+  $('avvisi').replaceChildren(
+    ...r.errori.map(t => crea('p', { class:'notice notice--bad' }, t)),
+    ...r.avvisi.map(t => crea('p', { class:'notice notice--warn' }, t)));
+  /* le misure di un pezzo che non esiste non devono sembrare quelle a schermo */
+  $('stage').classList.toggle('superato', !r.parti);
+  pulsante();
+}
+const mm = v => it(v.toFixed(1));
+
+function datiFiletto(){
+  const { fam, p } = stato;
+  const interno = fam === 'dado' || fam === 'distanziale' && p.foro === 'filettato';
+  if (fam !== 'vite' && !interno) return [];
+  const f = profiloFiletto(p, interno);
+  const out = [['Filetto stampato', `Ø ${it(2 * (interno ? f.rMin : f.rMax))} / ${it(2 * (interno ? f.rMax : f.rMin))} mm`]];
+  if (fam === 'vite' && p.testa === 'svasata') out.push(['Altezza della testa', `${mm(altezzaTesta(p))} mm`]);
+  return out;
+}
+
+function pulsante(){
+  $('dl').disabled = !valido || scarico;
+  $('dl').classList.toggle('busy', scarico);
+  $('dlTxt').textContent = scarico ? 'Preparo il file…' : `Scarica ${formato.toUpperCase()}`;
+}
+
+/* ================= modulo ================= */
+let campi = [];                                           // [{aggiorna()}] del modulo corrente
+
+function selettore(id, opzioni, onChange){
+  const s = crea('select', { id, class:'campo' }, ...opzioni.map(([v, t]) => crea('option', { value:v }, t)));
+  s.addEventListener('change', () => onChange(s.value));
+  return s;
+}
+
+/** Casella numerica: applica mentre si scrive se il valore è nei limiti,
+    corregge solo quando si esce dal campo. */
+function casella(id, f, leggi, scrivi){
+  const n = crea('input', { id, type:'number', class:'campo num', min:f.min, max:f.max, step:f.step, inputMode:'decimal', autocomplete:'off' });
+  n.addEventListener('input', () => {
+    if (n.value !== '' && +n.value >= f.min && +n.value <= f.max) scrivi(n.value);
+  });
+  n.addEventListener('change', () => { if (n.value !== '') scrivi(n.value); n.value = leggi(); });
+  n.addEventListener('keydown', e => { if (e.key === 'Enter') n.blur(); });
+  return { el:n, aggiorna(){ if (document.activeElement !== n) n.value = leggi(); } };
+}
+
+const colora = r => {
+  const k = (r.value - r.min) / (r.max - r.min) * 100;
+  r.style.background = `linear-gradient(90deg,var(--acc) ${k}%,#2c2822 ${k}%)`;
+};
+
+function campoNumero(f){
+  const id = 'f_' + f.k, scrivi = v => cambia(imposta(stato, f.k, v));
+  const c = casella(id, f, () => stato.p[f.k], scrivi);
+  const r = crea('input', { type:'range', min:f.min, max:f.max, step:f.step, tabIndex:-1, 'aria-hidden':'true' });
+  r.addEventListener('input', () => scrivi(r.value));
+  const lab = crea('label', { htmlFor:id }, f.label);
+  const el = crea('div', { class:'ctl' },
+    crea('div', { class:'lr' }, lab, crea('span', { class:'valore' }, c.el, crea('i', {}, f.u))), r,
+    ...(f.nota ? [crea('p', { class:'fine mt-4' }, f.nota)] : []));
+  return { el, aggiorna(){
+    el.hidden = !(f.se?.(stato.p) ?? true);
+    if (f.etichetta) lab.textContent = f.etichetta(stato.p);
+    c.aggiorna(); r.value = stato.p[f.k]; colora(r);
+  } };
+}
+
+function campoScelta(f){
+  const s = selettore('f_' + f.k, f.opts, v => cambia(imposta(stato, f.k, v), { subito:true }));
+  const el = crea('div', { class:'ctl ctl--riga' }, crea('label', { htmlFor:s.id }, f.label), s);
+  return { el, aggiorna(){ el.hidden = !(f.se?.(stato.p) ?? true); s.value = stato.p[f.k]; } };
+}
+
+function campoSi(f){
+  const c = crea('input', { type:'checkbox', id:'f_' + f.k });
+  c.addEventListener('change', () => cambia(imposta(stato, f.k, c.checked), { subito:true }));
+  const el = crea('div', { class:'ctl ctl--riga' }, crea('label', { htmlFor:c.id }, f.label), c);
+  return { el, aggiorna(){ el.hidden = !(f.se?.(stato.p) ?? true); c.checked = stato.p[f.k]; } };
+}
+
+function campoMisura(f){
+  const s = selettore('misura', [['', 'Su misura'], ...MISURE.map(d => [String(d), 'M' + d])],
+    v => { if (v) cambia(impostaMisura(stato, +v), { subito:true }); else { s.blur(); $('f_' + f.k).focus(); $('f_' + f.k).select(); } });
+  const el = crea('div', { class:'ctl ctl--riga' }, crea('label', { htmlFor:'misura' }, 'Misura'), s);
+  return { el, aggiorna(){ el.hidden = !(f.se?.(stato.p) ?? true); s.value = MISURE.includes(stato.p.d) ? String(stato.p.d) : ''; } };
+}
+
+function modulo(){
+  campi = [];
+  const sezioni = FAMIGLIE[stato.fam].sezioni.map(({ titolo: t, campi: lista }) => {
+    const miei = lista.flatMap(f => {
+      const c = { num:campoNumero, sel:campoScelta, si:campoSi }[f.t](f);
+      return f.misura ? [campoMisura(f), c] : [c];
+    });
+    campi.push(...miei);
+    return crea('section', {}, crea('h2', { class:'sec' }, t), ...miei.map(c => c.el));
+  });
+  if (stato.fam === 'libero') sezioni.push(moduloLibero());
+  $('modulo').replaceChildren(...sezioni);
+}
+
+/* ================= pezzo libero ================= */
+function cambiaSolidi(solidi, rifai = true){
+  cambia({ ...stato, solidi }, { subito:rifai });
+  if (rifai){ modulo(); aggiorna(); }
+}
+
+function moduloLibero(){
+  const schede = stato.solidi.map((s, i) => {
+    const pre = `s${i}_`, sostituisci = (q, rifai) => cambiaSolidi(stato.solidi.map((x, k) => k === i ? sanaSolido(q) : x), rifai);
+    const tipo = selettore(pre + 'tipo', Object.entries(SOLIDI).map(([k, v]) => [k, v.nome]),
+      v => { const { x, y, z, rx, ry, rz, op } = stato.solidi[i]; sostituisci({ tipo:v, op, x, y, z, rx, ry, rz }, true); });
+    const op = selettore(pre + 'op', Object.entries(OPERAZIONI), v => sostituisci({ ...stato.solidi[i], op:v }, true));
+    tipo.value = s.tipo; op.value = s.op;
+    tipo.setAttribute('aria-label', `Forma del solido ${i + 1}`);
+    op.setAttribute('aria-label', `Operazione del solido ${i + 1}`);
+    const griglia = chiavi => crea('div', { class:'quote' }, ...chiavi.map(([k, f]) => {
+      const c = casella(pre + k, f, () => stato.solidi[i]?.[k], v => sostituisci({ ...stato.solidi[i], [k]:v }, false));
+      campi.push(c);
+      return crea('label', {}, crea('span', {}, f.label), c.el);
+    }));
+    const azione = (testo, nome, fn, spento) => {
+      const b = crea('button', { type:'button', class:'mini', title:nome, 'aria-label':`${nome} il solido ${i + 1}`, disabled:!!spento }, testo);
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const sposta = (d) => { const l = [...stato.solidi]; [l[i], l[i+d]] = [l[i+d], l[i]]; cambiaSolidi(l); };
+    return crea('div', { class:'solido solido--' + s.op },
+      crea('div', { class:'solido-testa' }, op, tipo),
+      griglia(['a', 'b', 'c', 'n'].filter(k => SOLIDI[s.tipo][k]).map(k => [k, SOLIDI[s.tipo][k]])),
+      griglia(Object.entries(POSA)),
+      crea('div', { class:'solido-azioni' },
+        azione('↑', 'Anticipa', () => sposta(-1), i === 0),
+        azione('↓', 'Posticipa', () => sposta(1), i === stato.solidi.length - 1),
+        azione('Duplica', 'Duplica', () => cambiaSolidi(stato.solidi.toSpliced(i + 1, 0, { ...s, ...stato.solidi[i] })), stato.solidi.length >= SOLIDI_MAX),
+        azione('Elimina', 'Elimina', () => cambiaSolidi(stato.solidi.toSpliced(i, 1)))));
+  });
+  const piu = crea('button', { type:'button', class:'btn btn--ghost btn--block', id:'addSolido', disabled:stato.solidi.length >= SOLIDI_MAX }, 'Aggiungi un solido');
+  piu.addEventListener('click', () => cambiaSolidi([...stato.solidi, nuovoSolido()]));
+  return crea('section', {}, crea('h2', { class:'sec' }, 'Solidi'),
+    crea('p', { class:'fine mb-12' }, 'si applicano in ordine, dall\'alto in basso · quote in mm, rotazioni in gradi · il pezzo finito si appoggia da solo sul piatto'),
+    ...schede, piu);
+}
+
+function aggiorna(){ for (const c of campi) c.aggiorna(); }
+
+/* ================= famiglie ================= */
+function famiglie(){
+  $('famiglie').replaceChildren(...FAMIGLIA_KEYS.map(k => {
+    const b = crea('button', { type:'button', class:'preset' + (k === stato.fam ? ' active' : ''), 'aria-pressed': String(k === stato.fam) },
+      crea('b', {}, FAMIGLIE[k].nome), crea('span', {}, FAMIGLIE[k].nota));
+    b.dataset.f = k;
+    b.addEventListener('click', () => { if (k !== stato.fam) apri(nuovoStato(k)); });
+    return b;
+  }));
+}
+function apri(nuovo){
+  stato = nuovo;
+  inquadra = true;
+  famiglie();
+  modulo();
+  cambia(stato, { subito:true });
+}
+
+/* ================= comandi ================= */
+$('segFmt').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  formato = b.dataset.f;
+  for (const x of $('segFmt').children){ x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }
+  $('nota3mf').hidden = formato !== '3mf';
+  $('notaStl').hidden = formato !== 'stl';
+  pulsante();
+});
+
+$('dl').addEventListener('click', async () => {
+  if (!valido || scarico) return;
+  scarico = true; pulsante();
+  const s = stato, f = formato;
+  const r = await chiedi({ tipo:'export', stato:s, formato:f });
+  scarico = false; pulsante();
+  if (!r.ok){ toast(r.errori[0]); return; }
+  const blob = new Blob([r.buffer], { type: f === '3mf' ? 'model/3mf' : 'model/stl' });
+  saveBlob(blob, nomeFile(s, f));
+  toast(`${nomeFile(s, f)} · ${fmtBytes(blob.size)} · mesh chiusa e verificata`);
+});
+
+$('tCut').addEventListener('click', () => {
+  taglio = !taglio;
+  $('tCut').classList.toggle('on', taglio);
+  $('tCut').setAttribute('aria-pressed', String(taglio));
+  daRifare = inCorso;
+  if (!inCorso) costruisci();
+});
+$('tView').addEventListener('click', () => scena?.resetView());
+$('tSpin').addEventListener('click', () => scena?.toggleAutoRotate());
+$('tLink').addEventListener('click', async () => {
+  try{ await navigator.clipboard.writeText(location.href); toast('Link copiato: riapre questo pezzo con le stesse misure.'); }
+  catch{ toast('Copia il link dalla barra degli indirizzi: contiene già tutte le misure.'); }
+});
+$('tShot').addEventListener('click', async () => {
+  if (scena) saveBlob(await scena.snapshot(), nomeFile(stato, 'png'));
+});
+window.addEventListener('hashchange', () => {
+  const s = decodifica(location.hash);
+  if (s && codifica(s) !== codifica(stato)) apri(s);
+});
+
+/* ================= avvio ================= */
+try{
+  scena = new ScenaPezzi({ container: $('stage') });
+  scena.on('spin', on => { $('tSpin').classList.toggle('on', on); $('tSpin').setAttribute('aria-pressed', String(on)); });
+  scena.start();
+}catch(err){
+  /* senza WebGL si perde l'anteprima, non il pezzo: misure ed export restano */
+  console.error(err);
+  scena = null;
+  toast('Anteprima 3D non disponibile su questo browser: misure e download funzionano lo stesso.', 8000);
+}
+try{ apri(stato); }catch(err){ console.error(err); fatale(String(err.message || err)); }

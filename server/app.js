@@ -14,6 +14,8 @@ import { normCode } from '../public/js/design-spec.js';
 
 const PUBLIC_DIR = join(ROOT, 'public');
 const THREE_CORE = join(PUBLIC_DIR, 'vendor', 'three', 'build', 'three.module.js');
+/* l'unico file che compila WebAssembly: vedi setHeaders più sotto */
+const OFFICINA_WORKER = join(PUBLIC_DIR, 'js', 'officina', 'worker.js');
 const FONTS_CSS = join(PUBLIC_DIR, 'vendor', 'fonts', 'fonts.css');
 
 /** I caratteri sono vendorizzati come Three.js, ma la loro assenza non è
@@ -120,6 +122,13 @@ export function createApp(){
       /* Three.js vendorizzato è immutabile: cambia solo cambiando versione */
       if (filePath.includes(`${sep}vendor${sep}`))
         return res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      /* I solidi dell'Officina si combinano in WebAssembly, che la CSP blocca.
+         Un Worker segue la CSP della PROPRIA risposta, non quella della pagina:
+         il permesso sta su questo solo file e autorizza la compilazione di
+         WebAssembly, non eval() di JavaScript. */
+      if (filePath === OFFICINA_WORKER)
+        res.set('Content-Security-Policy',
+          "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
       /* il resto (js, css, icona) può stare in cache un'ora e poi rivalidarsi:
          basta a scaricare il lavoro dal Raspberry senza congelare una versione */
       res.set('Cache-Control', 'public, max-age=3600, must-revalidate');

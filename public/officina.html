@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f0e0c">
+<title>Officina · viti, bulloni e pezzi su misura da stampare in 3D</title>
+<meta name="description" content="Crea viti, bulloni, dadi, rondelle, staffe, ingranaggi, scatole e pezzi liberi con le misure che vuoi, e scaricali in STL o 3MF pronti da stampare.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/favicon.svg">
+<link rel="stylesheet" href="/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/studio.css">
+<link rel="stylesheet" href="/css/officina.css">
+</head>
+<body class="studio-body">
+
+<div id="shell">
+
+<header class="topbar">
+  <a class="brand" href="/vortice">VORTICE <span>OFFICINA</span></a>
+  <div class="spacer"></div>
+  <nav>
+    <a class="btn btn--ghost btn--small" href="/vortice">Home</a>
+    <a class="btn btn--ghost btn--small" href="/studio.html">Studio dei vasi</a>
+  </nav>
+</header>
+
+<main class="studio">
+
+<aside id="panel">
+  <header>
+    <p class="kicker">Pezzi su misura · 220 × 220 × 250</p>
+    <h1>Officina</h1>
+    <div class="rule"></div>
+    <p class="lead">Scegli un pezzo e scrivi le <b>misure che ti servono</b>. Le quote normalizzate
+    si compilano da sole; ognuna si può cambiare.</p>
+  </header>
+
+  <section>
+    <h2 class="sec">Pezzo</h2>
+    <div class="presets" id="famiglie"></div>
+  </section>
+
+  <div id="modulo"></div>
+
+  <section>
+    <h2 class="sec">Scheda</h2>
+    <div class="rows" id="misure"></div>
+    <div id="avvisi" role="status" aria-live="polite"></div>
+  </section>
+
+  <footer>
+    <div class="seg mb-10" id="segFmt">
+      <button data-f="3mf" class="active" type="button" aria-pressed="true">3MF con ricetta</button>
+      <button data-f="stl" type="button" aria-pressed="false">STL</button>
+    </div>
+    <button id="dl" class="btn btn--block" type="button" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m6 11 6 6 6-6"/><path d="M4 21h16"/></svg>
+      <span id="dlTxt">Scarica 3MF</span>
+    </button>
+    <p class="fine center mt-10">
+      <span id="nota3mf">perimetri, riempimento, strato e bordo sono già impostati per ogni oggetto in
+      PrusaSlicer, OrcaSlicer e Bambu Studio · Cura importa solo la geometria<br></span>
+      <span id="notaStl" hidden>l'STL porta solo la geometria: per i filetti usa strati da 0,12 mm e 6 perimetri<br></span>
+      viti stampate: adatte a fissaggi leggeri, non a carichi di sicurezza<br>
+      elaborato nel browser: nessun dato inviato</p>
+    <p class="fine center mt-10"><a href="/privacy.html">Privacy</a> · <a href="/cookie.html">Cookie</a></p>
+  </footer>
+</aside>
+
+<div id="stage" class="viewer-stage">
+  <div class="vignette"></div>
+  <div class="stage-caption" id="caption"><i class="dot" id="capDot"></i><span id="capTxt">Preparo il motore geometrico…</span></div>
+  <div class="stage-tools">
+    <button id="tSpin" class="tool on" type="button" title="Rotazione automatica" aria-pressed="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-25 12 12)"/><circle cx="12" cy="12" r="2.8"/></svg></button>
+    <button id="tView" class="tool" type="button" title="Riporta la vista">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.6-6.4"/><path d="M3 4v5h5"/></svg></button>
+    <button id="tCut" class="tool" type="button" title="Vista in sezione" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9"/><path d="M14.5 14.5 20 20"/><path d="M8.1 8.1 12 12"/></svg></button>
+    <button id="tLink" class="tool" type="button" title="Copia il link di questo pezzo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10.5a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg></button>
+    <button id="tShot" class="tool" type="button" title="Salva uno screenshot">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3.5L9.5 5h5L16.5 8H20a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg></button>
+  </div>
+</div>
+
+</main>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="fatal"><div class="box"><b>Errore di avvio</b><span id="fatalMsg">—</span></div></div>
+
+<script type="module" src="/js/officina.js"></script>
+</body>
+</html>
