@@ -9,7 +9,7 @@
 .campo:focus{border-color:rgba(255,106,43,.55);outline:none}
 .campo.num{font-family:var(--mono);text-align:right;appearance:textfield;-moz-appearance:textfield}
 .campo.num::-webkit-outer-spin-button,.campo.num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
-select.campo option{background:var(--panel2);color:var(--ink)}
+select.campo option,select.campo optgroup{background:var(--panel2);color:var(--ink)}
 
 #panel .lr{align-items:center;gap:10px}
 .valore{display:flex;align-items:center;gap:6px}
