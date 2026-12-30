@@ -273,3 +273,19 @@ test('solo il Worker dell\'Officina può compilare WebAssembly', async () => {
       assert.ok(!(await csp(p)).includes('wasm-unsafe-eval'), p);
   } finally { server.close(); }
 });
+
+test('un aggiornamento di js e css si vede subito, senza riscaricare ciò che non cambia', async () => {
+  const { createApp } = await import('../server/app.js');
+  const server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  try{
+    const base = `http://127.0.0.1:${server.address().port}`;
+    for (const p of ['/js/officina.js', '/js/officina/catalogo.js', '/js/officina/worker.js', '/css/officina.css']){
+      const r = await fetch(base + p);
+      assert.equal(r.headers.get('cache-control'), 'public, no-cache', p);
+      const etag = r.headers.get('etag');
+      assert.equal((await fetch(base + p, { headers:{ 'if-none-match':etag, 'cache-control':'max-age=0' } })).status, 304, p);
+    }
+    assert.match((await fetch(base + '/vendor/manifold/manifold.js')).headers.get('cache-control'), /immutable/);
+  } finally { server.close(); }
+});

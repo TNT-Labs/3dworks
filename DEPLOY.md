@@ -320,6 +320,7 @@ docker compose down -v       # ATTENZIONE: cancella anche il database
 | **`service "tunnel-check" didn't complete successfully: exit 1`** | Non è un guasto: è il controllo del token che ha fermato l'avvio del tunnel. Con `up -d` il motivo non compare a schermo — leggilo con **`docker compose logs tunnel-check`**. Corretto il `.env`, `docker compose run --rm tunnel-check` lo riprova in un istante senza avviare nulla. Il sito intanto gira: manca solo l'accesso da fuori. |
 | L'accesso riesce ma **torna subito alla pagina di login** | I cookie sono `Secure` e il sito è stato raggiunto in HTTP. Accendi *Always Use HTTPS*. |
 | **«Nucleo geometrico non caricato»** nello studio | Rocket Loader acceso (§5). |
+| **Dopo un aggiornamento si vede ancora la versione vecchia** | Controlla prima che il Pi sia aggiornato (`git log -1`, poi `docker compose up -d --build`). Se lo è, è la cache di Cloudflare: *Caching → Configuration → Purge Everything*, poi ricarica. Da questa versione js e css si rivalidano a ogni visita e non dovrebbe più servire. |
 | **«Impossibile caricare la libreria 3D»** | La cartella `public/vendor` non è finita nell'immagine: ricostruisci con `docker compose build --no-cache`. |
 | **«Troppi tentativi»** a persone diverse contemporaneamente | `CLOUDFLARE` o `TRUST_PROXY` non impostati: senza, il limite conta il tunnel come un solo visitatore. |
 | Il container riparte in continuazione | `docker compose logs vortice`. Se è `SQLITE_CANTOPEN`, i permessi della cartella dati: `sudo chown 1000:1000 <cartella>`. |
