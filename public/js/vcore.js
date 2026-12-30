@@ -1681,7 +1681,7 @@ const recipeObjectKeys = {
     ['extrusion_width', R.width],
     ['perimeter_extrusion_width', R.width],
     ['external_perimeter_extrusion_width', R.width],
-    ['support_material', 0],
+    ['support_material', R.support ? 1 : 0],
     ...(R.brim ? [['brim_type', 'outer_only'], ['brim_width', R.brim]] : []),
   ],
   orca: R => [
@@ -1695,7 +1695,7 @@ const recipeObjectKeys = {
     ['line_width', R.width],
     ['inner_wall_line_width', R.width],
     ['outer_wall_line_width', R.width],
-    ['enable_support', 0],
+    ['enable_support', R.support ? 1 : 0],
     ...(R.brim ? [['brim_type', 'outer_only'], ['brim_width', R.brim]] : []),
   ],
 };
@@ -2136,7 +2136,7 @@ function runExport(job){
 G.VCore = { TAU, sstep, clamp, PROFILES, RRES, WALL_FLOOR, WALL_SEAL_MIN, RECIPE_WALLS_MAX, layoutLogo, buildLogoRaster, logoDepth, neckSpec, pieceK,
   buildRows, clampProfile, targetR95, buildRadK, buildRadKBands, layoutSerial, fillVessel, vesselVerts, vesselTriCount,
   writeVesselIndex, vesselIndex, PN, PE, discCounts, discSpec, mkScratch, baseCtx, firstInnerRow, exportFloorRow, exportFloorZ, floorMin, FLOOR_MIN,
-  makeExportCtx, makeRingCtx, buildSTLBuffer, validateMesh, discFolds, r95Of, runExport, PIECES, pieceOf, piecePar, pieceRows,
+  makeExportCtx, makeRingCtx, buildSTLBuffer, plateSTL, validateMesh, discFolds, r95Of, runExport, PIECES, pieceOf, piecePar, pieceRows,
   matVolOf, printSeconds, rippleQ, build3MF, model3MF, zipArchive, RECIPE, recipeFor, recipeForAll, recipeWalls,
   MATERIALS, MATERIAL_DEFAULT, materialOf, COUPON, boxMesh, runCoupon, BED, BED_MARGIN, PIECE_GAP, pieceExtent, platePlan, runPlate,
   PS, makeCtxFor, evalPiece, evalSignal, evalDesign, runSearch, SEARCH_VARS,

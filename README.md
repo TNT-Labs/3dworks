@@ -22,7 +22,7 @@ separate a cui il tunnel Cloudflare inoltra direttamente i percorsi `/bolli…` 
 «Più applicazioni sullo stesso dominio». I link «Home» e il marchio delle pagine di
 VORTICE portano a `/vortice`.
 
-## Le due metà dell'applicazione
+## Le tre parti dell'applicazione
 
 **Studio** — `/studio.html`, dietro accesso.
 Tutti i comandi della V3: preset, profilo in quota, costole, torsione, affilatura,
@@ -35,6 +35,11 @@ Si digita il codice di produzione inciso sul fondo del pezzo e si vede il modell
 in 3D con la sua scheda tecnica. Si può orbitare, ingrandire e sezionare: **non
 c'è un solo comando che modifichi il design**, nessuno slider, nessun campo di
 testo, nessun export. È una vetrina, non un editor.
+
+**Officina** — `/officina.html`, senza account.
+Pezzi meccanici con le misure che si vogliono: viti e bulloni, dadi, rondelle,
+distanziali, piastre forate, staffe, ingranaggi, scatole con coperchio e un
+**pezzo libero** che somma, sottrae e interseca solidi. Vedi [Officina](#officina).
 
 ### Il codice di produzione
 
@@ -69,8 +74,8 @@ facoltativo e le registrazioni sono aperte. Per configurare copia
 
 ```bash
 npm run dev       # riavvio automatico a ogni modifica
-npm test          # 136 test rapidi (spec, geometria, tenuta, ricetta, API, proxy, GDPR, sicurezza)
-npm run test:e2e  # 15 test nel browser vero, lenti
+npm test          # test rapidi (spec, geometria, tenuta, ricetta, officina, API, proxy, GDPR, sicurezza)
+npm run test:e2e  # test nel browser vero, lenti
 npm run test:all  # tutti
 ```
 
@@ -144,12 +149,38 @@ public/
   js/stage.js         scena Three.js                        (studio + viewer)
   js/studio.js        interfaccia di creazione
   js/viewer.js        scheda pubblica in sola lettura
+  js/officina.js      pagina dell'Officina: modulo, anteprima, download
+  js/officina/        catalogo (misure e regole) · geometria · worker · scena · ricetta
   index.html (scelta app) · vortice.html · prodotto.html · studio.html · accedi.html
   account.html        dati dell'account e diritti: export, rettifica, cancellazione
   privacy.html · cookie.html   informativa e cookie, riempite da /api/legal
 
 Dockerfile · docker-compose.yml · DEPLOY.md · PRIVACY.md · STAMPA.md
 ```
+
+### Officina
+
+**Il catalogo decide tutto.** `officina/catalogo.js` descrive ogni famiglia: campi,
+limiti, quote di norma, controlli. Il modulo della pagina, il link e la validazione
+nascono da lì; per aggiungere una famiglia servono una voce nel catalogo e la sua
+funzione in `geometria.js`.
+
+**Le quote seguono il diametro finché non le tocchi.** Scegliendo M8 si compilano
+passo, chiave, testa e dado (ISO 261, 4014, 4032, 4762, 7089). Con un diametro non
+normalizzato sono interpolate. Una quota scritta a mano resta com'è.
+
+**I solidi si combinano con [Manifold](https://github.com/elalish/manifold)**
+(WebAssembly, Apache-2.0, vendorizzato come Three.js), che produce mesh chiuse per
+costruzione; prima dell'export passano comunque da `validateMesh`. WebAssembly
+richiede `'wasm-unsafe-eval'` nella CSP: il permesso sta **solo** sulla risposta di
+`js/officina/worker.js`, le pagine tengono la regola stretta.
+
+**Il gioco del filetto è perpendicolare ai fianchi** e vale per lato, su vite e dado:
+con 0,10 fra le due superfici restano 0,20 mm. Sotto il passo 0,8 mm (M4 e minori)
+un ugello da 0,4 non rende bene il filetto, e la pagina lo dice.
+
+**Non passa dal server.** Le misure stanno nel link dopo `#`; i pezzi dell'Officina
+non si salvano nell'account e non hanno codice di produzione.
 
 ### Tenuta al liquido
 

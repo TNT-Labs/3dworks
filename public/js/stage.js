@@ -9,7 +9,7 @@
 import * as THREE from '/vendor/three/build/three.module.js';
 import { OrbitControls } from '/vendor/three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from '/vendor/three/examples/jsm/environments/RoomEnvironment.js';
-import { BED } from './design-model.js';
+import { BED } from './design-spec.js';
 
 const BG = 0x0f0e0c;
 const ACCENT = 0xff6a2b;
@@ -125,6 +125,8 @@ export class Stage {
     sc.left = -240; sc.right = 240; sc.top = 280; sc.bottom = -140; sc.near = 40; sc.far = 900;
     sc.updateProjectionMatrix();
     key.shadow.bias = -3e-4; key.shadow.normalBias = 2.2;
+
+    this.key = key;
 
     const rim = new THREE.DirectionalLight(0x9db4c8, .45);
     rim.position.set(-260, 150, -240);

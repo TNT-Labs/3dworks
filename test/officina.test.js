@@ -1,0 +1,225 @@
+/* =====================================================================
+   OFFICINA · catalogo, geometria dei pezzi, export e permessi del Worker.
+   La geometria è misurata sulla mesh che finisce nel file, non su ciò che
+   il motore dichiara.
+   ===================================================================== */
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import Module from 'manifold-3d';
+
+const dir = mkdtempSync(join(tmpdir(), 'vortice-off-'));
+process.env.VORTICE_DB = join(dir, 'off.db');
+process.env.NODE_ENV = 'test';
+after(() => rmSync(dir, { recursive:true, force:true }));
+
+globalThis.self = globalThis;
+await import('../public/js/vcore.js');
+const V = globalThis.VCore;
+const C = await import('../public/js/officina/catalogo.js');
+const G = await import('../public/js/officina/geometria.js');
+const { ricetta } = await import('../public/js/officina/ricetta.js');
+
+const wasm = await Module();
+wasm.setup();
+const officina = G.creaOfficina(wasm);
+
+const con = (fam, valori = {}) => Object.entries(valori).reduce((s, [k, v]) => C.imposta(s, k, v), C.nuovoStato(fam));
+function costruisci(s, opt){
+  const r = officina.costruisci(s, opt);
+  assert.ok(r.ok, `${C.codifica(s)} → ${r.errori}`);
+  for (const p of r.parti){
+    const c = V.validateMesh(p.pos, p.ind, p.volume);
+    assert.ok(c.ok, `${p.nome}: ${c.errors} (${C.codifica(s)})`);
+    assert.ok(c.volErr < 1e-3, `${p.nome}: volume della mesh diverso da quello del solido`);
+    let z0 = Infinity; for (let i = 2; i < p.pos.length; i += 3) z0 = Math.min(z0, p.pos[i]);
+    assert.ok(Math.abs(z0) < 1e-4, `${p.nome} non appoggia sul piatto`);
+  }
+  return r;
+}
+const vicino = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg ?? ''} ${a} ≠ ${b} ± ${tol}`);
+
+/* ================= catalogo ================= */
+
+test('le misure M danno le quote di norma, le altre stanno in mezzo', () => {
+  const m8 = C.norma(8);
+  assert.deepEqual([m8.passo, m8.chiave, m8.dadoH, m8.brugola, m8.ronForo], [1.25, 13, 6.8, 6, 8.4]);
+  const nove = C.norma(9);
+  assert.ok(nove.chiave > 13 && nove.chiave < 16 && nove.passo > 1.25 && nove.passo < 1.5);
+  assert.ok(C.norma(2).chiave < 5.5 && C.norma(100).chiave > 95);
+});
+
+test('le quote derivate seguono il diametro, quelle scritte a mano no', () => {
+  let s = C.imposta(C.nuovoStato('vite'), 'testaH', 9);
+  s = C.imposta(s, 'd', 12);
+  assert.equal(s.p.testaD, 18);
+  assert.equal(s.p.passo, 1.75);
+  assert.equal(s.p.testaH, 9, 'la quota scritta a mano resta');
+  /* scegliere una testa a brugola porta con sé impronta, chiave e profondità */
+  s = con('vite', { testa:'cilindrica' });
+  assert.deepEqual([s.p.impronta, s.p.chiave, s.p.testaD, s.p.testaH], ['esagono', 6, 13, 8]);
+  assert.equal(con('vite', { L:55 }).p.Lf, 55, 'filettata tutta finché non si dice altro');
+  assert.equal(C.impostaMisura(con('vite', { Lf:10 }), 10).p.Lf, 10);
+});
+
+test('ogni stato sopravvive al link, e un link storpiato non rompe nulla', () => {
+  for (const f of C.FAMIGLIA_KEYS){
+    const s = C.nuovoStato(f);
+    assert.deepEqual(C.decodifica('#' + C.codifica(s)), s, f);
+  }
+  for (const l of ['', 'o=2&f=vite', 'o=1&f=constructor', 'o=1&f=__proto__', 'v=1&h=185']) assert.equal(C.decodifica(l), null, l);
+  const s = C.decodifica('o=1&f=vite&d=1e9&L=-4&passo=ciao&testa=boh&copie=2.6');
+  assert.deepEqual([s.p.d, s.p.L, s.p.passo, s.p.testa, s.p.copie], [100, 3, 1.25, 'esagonale', 3]);
+  const l = C.decodifica('o=1&f=libero&s=constructor_x_9&s=cil_meno_1e9' + '&s=box'.repeat(60));
+  assert.equal(l.solidi.length, C.SOLIDI_MAX);
+  assert.deepEqual([l.solidi[0].tipo, l.solidi[0].op, l.solidi[1].a], ['box', 'piu', 250]);
+});
+
+test('i pezzi impossibili vengono rifiutati con un motivo', () => {
+  const no = (fam, v, re) => assert.match(C.verifica(con(fam, v)).errori.join(' '), re);
+  no('vite', { testaD:7 }, /più larga del gambo/);
+  no('vite', { passo:8 }, /Passo troppo grande/);
+  no('vite', { d:100, passo:.4 }, /Passo troppo fine/);
+  no('vite', { L:240, d:20 }, /stampante arriva/);
+  no('vite', { testa:'cilindrica', chiave:12.9 }, /attorno alla brugola|fra brugola/);
+  no('dado', { s:8 }, /fra filetto ed esterno/);
+  no('rondella', { foro:20 }, /fra foro/);
+  no('piastra', { nx:20 }, /fra un foro/);
+  no('ingranaggio', { foroD:60 }, /fondo dei denti/);
+  no('scatola', { t:20, Y:30 }, /pareti riempiono/);
+  assert.match(C.verifica({ ...C.nuovoStato('libero'), solidi:[] }).errori.join(), /almeno un solido/);
+  assert.match(officina.costruisci(con('vite', { d:30, copie:20 })).errori.join(), /Sul piatto servono/);
+});
+
+/* ================= geometria ================= */
+
+test('ogni famiglia e ogni variante escono chiuse e appoggiate sul piatto', () => {
+  for (const f of C.FAMIGLIA_KEYS){
+    costruisci(C.nuovoStato(f), { taglio:true });
+    for (const c of C.campiDi(f)){
+      if (c.t === 'sel') for (const [v] of c.opts) costruisci(con(f, { [c.k]:v }));
+      if (c.t === 'si') costruisci(con(f, { [c.k]:!c.def }));
+    }
+  }
+});
+
+test('dalla M3 alla M64 vite e dado hanno le misure chieste', () => {
+  for (const d of C.MISURE){
+    const r = costruisci(C.impostaMisura(con('vite', { L:Math.min(180, d * 3), conDado:true }), d));
+    const n = C.norma(d);
+    vicino(r.parti[0].Y, n.chiave, .02, `chiave M${d}`);
+    vicino(r.parti[0].Z, Math.min(180, d * 3) + n.testaH, .01, `altezza M${d}`);
+    vicino(r.parti[1].Z, n.dadoH, .01, `dado M${d}`);
+  }
+});
+
+test('un diametro qualsiasi va bene quanto una misura M', () => {
+  const r = costruisci(con('vite', { d:9.3, L:41.5, Lf:20, testa:'nessuna' }));
+  vicino(r.parti[0].X, 9.3 - .2, .02, 'diametro meno il gioco sui due lati');
+  vicino(r.parti[0].Z, 41.5, .001, 'lunghezza');
+});
+
+test('il filetto ha passo, diametri e verso richiesti', () => {
+  for (const verso of ['dx', 'sx']){
+    const p = { ...con('vite', { testa:'nessuna', d:10, L:30, gioco:0, verso }).p };
+    const { pos } = costruisci({ fam:'vite', p, solidi:[] }).parti[0];
+    const { rMax, rMin } = C.profiloFiletto(p, false);
+    vicino(2 * rMax, 10, 1e-9); vicino(2 * rMin, 10 - 1.22687 * 1.5, 1e-3, 'nocciolo ISO');
+    /* creste lontane dalle punte: z modulo passo cresce con l'angolo (destro)
+       di un passo a giro, o cala (sinistro). Per ogni vertice la fase residua
+       deve valere uno dei due bordi della cresta */
+    const s = verso === 'dx' ? 1 : -1, fasi = new Set();
+    let n = 0;
+    for (let i = 0; i < pos.length; i += 3){
+      if (pos[i+2] < 5 || pos[i+2] > 25 || Math.hypot(pos[i], pos[i+1]) < rMax - .001) continue;
+      const giro = Math.atan2(pos[i+1], pos[i]) / (2 * Math.PI);
+      const f = ((pos[i+2] / 1.5 - s * giro) % 1 + 1) % 1;
+      fasi.add(Math.round(f * 100) % 100); n++;
+    }
+    assert.ok(n > 500, 'creste trovate');
+    assert.ok(fasi.size <= 4, `${verso}: le creste stanno su un'elica sola (${[...fasi]})`);
+  }
+});
+
+test('vite e dado si avvitano con il gioco dichiarato', () => {
+  const { Manifold, Mesh } = wasm;
+  for (const [d, passo, filetto, gioco] of [[8, 1.25, 'iso', .1], [20, 2.5, 'iso', .2], [20, 4, 'trap', .15]]){
+    const p = { d, passo, filetto, gioco };
+    const asta = interno => {
+      const f = C.profiloFiletto(p, interno), g = G.meshFiletto(f, passo, passo * 4, 64);
+      return { m:new Manifold(new Mesh({ numProp:3, vertProperties:g.pos, triVerts:g.ind })), centro: f.fondo + f.fianco + f.cresta / 2 };
+    };
+    const v = asta(false), n = asta(true);
+    const vite = v.m.translate(0, 0, n.centro - v.centro).trimByPlane([0, 0, 1], 0).trimByPlane([0, 0, -1], -passo * 3);
+    const dado = Manifold.cylinder(passo * 3, d, d, 64).subtract(n.m);
+    vicino(vite.intersect(dado).volume(), 0, 1e-6, 'interferenza');
+    vicino(dado.minGap(vite, 2), 2 * gioco, .012, `gioco Ø${d}`);
+  }
+});
+
+test('la sezione è un mezzo pezzo pieno, non un guscio aperto', () => {
+  const { parti: [q] } = costruisci(con('vite', { testa:'cilindrica' }), { taglio:true });
+  const c = V.validateMesh(q.sezione.pos, q.sezione.ind);
+  assert.ok(c.ok, c.errors.join());
+  vicino(c.vol / q.volume, .5, .01);
+  let x = -Infinity; for (let i = 0; i < q.sezione.pos.length; i += 3) x = Math.max(x, q.sezione.pos[i]);
+  vicino(x, 0, .01, 'taglio sull\'asse');
+});
+
+test('le copie stanno sul piatto senza toccarsi', () => {
+  const r = costruisci(con('vite', { conDado:true, conRondella:true, copie:8 }));
+  assert.equal(r.piatto.posti.length, 24);
+  const box = r.piatto.posti.map(q => ({ ...q, X:r.parti[q.i].X / 2, Y:r.parti[q.i].Y / 2 }));
+  for (const [i, a] of box.entries()){
+    assert.ok(Math.abs(a.x) + a.X <= 105.01 && Math.abs(a.y) + a.Y <= 105.01, 'dentro il piatto');
+    for (const b of box.slice(i + 1))
+      assert.ok(Math.abs(a.x - b.x) >= a.X + b.X + 5.9 || Math.abs(a.y - b.y) >= a.Y + b.Y + 5.9, 'pezzi separati');
+  }
+});
+
+test('pezzo libero: volume esatto, ordine delle operazioni, supporti e corpi staccati', () => {
+  const lib = (...solidi) => ({ fam:'libero', p:{}, solidi:solidi.map(C.sanaSolido) });
+  const box = { tipo:'box', op:'piu', a:20, b:20, c:10 };
+  vicino(costruisci(lib(box, { tipo:'box', op:'meno', a:10, b:10, c:10 })).volume, 3000, .01);
+  /* togliere e poi aggiungere non è aggiungere e poi togliere */
+  vicino(costruisci(lib(box, { tipo:'box', op:'meno', a:10, b:10, c:10 }, { tipo:'box', op:'piu', a:4, b:4, c:10 })).volume, 3160, .01);
+  assert.equal(costruisci(lib(box)).supporti, false);
+  const fungo = costruisci(lib({ tipo:'cil', op:'piu', a:8, c:20 }, { ...box, z:20 }));
+  assert.equal(fungo.supporti, true, 'una testa piatta su un gambo vuole i supporti');
+  assert.equal(costruisci(lib(box, { tipo:'filetto', op:'piu', a:12, b:1.75, c:20, z:10 })).supporti, false, 'un filetto no');
+  assert.match(costruisci(lib(box, { ...box, x:50 })).avvisi.join(), /2 corpi separati/);
+  assert.match(officina.costruisci(lib(box, { ...box, op:'meno' })).errori.join(), /Non resta nulla/);
+  assert.equal(C.verifica(lib({ ...box, op:'meno' })).errori.length, 1);
+});
+
+/* ================= export e permessi ================= */
+
+test('il 3MF porta la ricetta del pezzo e i supporti solo quando servono', () => {
+  const r = costruisci(C.nuovoStato('vite'));
+  const R = ricetta(V.RECIPE, r.parti[0], false);
+  assert.equal(R.layer, .12, 'strato fine sul passo fine');
+  assert.ok(R.walls >= 6 && R.infill >= 50);
+  assert.equal(ricetta(V.RECIPE, costruisci(con('vite', { d:20 })).parti[0]).layer, V.RECIPE.layer);
+  assert.equal(R.support, false);
+  assert.equal(V.RECIPE.support, undefined, 'la ricetta del vaso non cambia');
+});
+
+test('solo il Worker dell\'Officina può compilare WebAssembly', async () => {
+  const { createApp } = await import('../server/app.js');
+  const server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  try{
+    const csp = async p => {
+      const r = await fetch(`http://127.0.0.1:${server.address().port}${p}`);
+      assert.equal(r.status, 200, p);
+      return r.headers.get('content-security-policy');
+    };
+    const w = await csp('/js/officina/worker.js');
+    assert.match(w, /script-src 'self' 'wasm-unsafe-eval'/);
+    assert.ok(!/'unsafe-eval'|unsafe-inline|https?:/.test(w));
+    for (const p of ['/officina.html', '/officina', '/studio.html', '/js/officina.js', '/vendor/manifold/manifold.wasm'])
+      assert.ok(!(await csp(p)).includes('wasm-unsafe-eval'), p);
+  } finally { server.close(); }
+});

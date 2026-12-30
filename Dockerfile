@@ -22,7 +22,7 @@ WORKDIR /app
 # Prima le sole dipendenze: finché package-lock.json non cambia, Docker riusa
 # questo strato e non ricompila nulla (su un Pi è la differenza fra minuti e secondi).
 COPY package.json package-lock.json ./
-COPY scripts/vendor-three.js scripts/vendor-fonts.js ./scripts/
+COPY scripts/vendor-three.js scripts/vendor-manifold.js scripts/vendor-fonts.js ./scripts/
 
 # `npm ci` esegue anche il postinstall, che copia Three.js in public/vendor
 # risolvendone gli import in locale e scarica i caratteri del sito, che da
@@ -47,8 +47,9 @@ WORKDIR /app
 
 COPY --from=build /app/node_modules ./node_modules
 
-# Three.js serviva solo a produrre public/vendor: a runtime è peso morto (33 MB).
-RUN rm -rf node_modules/three
+# Three.js e Manifold servivano solo a produrre public/vendor: a runtime sono peso
+# morto (34 MB).
+RUN rm -rf node_modules/three node_modules/manifold-3d
 
 COPY package.json ./
 COPY server ./server

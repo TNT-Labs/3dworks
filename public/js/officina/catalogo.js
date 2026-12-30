@@ -1,0 +1,559 @@
+/* =====================================================================
+   OFFICINA · catalogo dei pezzi parametrici.
+   Per ogni famiglia: quali misure ha, fra quali limiti, come si ricavano
+   quelle normalizzate e quando il pezzo non sta in piedi. Da questa sola
+   descrizione nascono il modulo della pagina, il link e la validazione: la
+   geometria (geometria.js) riceve soltanto misure già dentro i limiti.
+   Nessun DOM e nessun Three.js: lo stesso file gira in pagina, nel Worker
+   e nei test.
+   ===================================================================== */
+
+export const OFF_V = '1';
+export const PIATTO = 220, ALTEZZA_MAX = 250;
+/** Sotto questo spessore un ugello da 0,4 non chiude due perimetri per lato. */
+export const PARETE_OK = 1.2, PARETE_MIN = .4;
+export const SOLIDI_MAX = 24;
+
+/* ================= misure normalizzate =================
+   d · passo grosso (ISO 261) · chiave e testa esagonale (ISO 4014/4017) ·
+   altezza dado (ISO 4032) · testa cilindrica e brugola (ISO 4762) ·
+   rondella piana foro/esterno/spessore (ISO 7089) */
+const NORME = [
+  [3,  .5,   5.5, 2,    2.4,  5.5, 2.5, 3.2,  7,   .5 ],
+  [4,  .7,   7,   2.8,  3.2,  7,   3,   4.3,  9,   .8 ],
+  [5,  .8,   8,   3.5,  4.7,  8.5, 4,   5.3,  10,  1  ],
+  [6,  1,    10,  4,    5.2,  10,  5,   6.4,  12,  1.6],
+  [8,  1.25, 13,  5.3,  6.8,  13,  6,   8.4,  16,  1.6],
+  [10, 1.5,  16,  6.4,  8.4,  16,  8,   10.5, 20,  2  ],
+  [12, 1.75, 18,  7.5,  10.8, 18,  10,  13,   24,  2.5],
+  [14, 2,    21,  8.8,  12.8, 21,  12,  15,   28,  2.5],
+  [16, 2,    24,  10,   14.8, 24,  14,  17,   30,  3  ],
+  [20, 2.5,  30,  12.5, 18,   30,  17,  21,   37,  3  ],
+  [24, 3,    36,  15,   21.5, 36,  19,  25,   44,  4  ],
+  [30, 3.5,  46,  18.7, 25.6, 45,  22,  31,   56,  4  ],
+  [36, 4,    55,  22.5, 31,   54,  27,  37,   66,  5  ],
+  [42, 4.5,  65,  26,   34,   63,  32,  45,   78,  8  ],
+  [48, 5,    75,  30,   38,   72,  36,  52,   92,  8  ],
+  [64, 6,    95,  40,   51,   96,  46,  70,   115, 10 ],
+];
+const COL = ['d', 'passo', 'chiave', 'testaH', 'dadoH', 'cilD', 'brugola', 'ronForo', 'ronEst', 'ronH'];
+export const MISURE = NORME.map(r => r[0]);
+
+export const arr = (v, passo = .1) => +(Math.round(v / passo) * passo).toFixed(3);
+
+/** Quote per un diametro qualsiasi: esatte sulle misure M, interpolate fra due
+    misure, in proporzione fuori tabella. */
+export function norma(d){
+  const n = NORME.length;
+  const out = {};
+  let i = 0;
+  while (i < n - 2 && d > NORME[i+1][0]) i++;
+  const a = NORME[i], b = NORME[i+1];
+  COL.forEach((k, c) => {
+    const esatta = NORME.find(r => r[0] === d);
+    const v = esatta ? esatta[c]
+      : d < NORME[0][0] ? NORME[0][c] * d / NORME[0][0]
+      : d > NORME[n-1][0] ? NORME[n-1][c] * d / NORME[n-1][0]
+      : a[c] + (b[c] - a[c]) * (d - a[0]) / (b[0] - a[0]);
+    out[k] = esatta ? v : arr(v, k === 'passo' ? .05 : .1);
+  });
+  return out;
+}
+
+/* ================= filetto =================
+   Frazioni del passo: cresta piana e profondità; `mezzo` è il semiangolo. */
+export const FILETTI = {
+  iso:   { mezzo: Math.PI / 6,        cresta: .125, prof: .61343, profInt: .54127 },
+  trap:  { mezzo: Math.PI / 12,       cresta: .366, prof: .5,     profInt: .5     },
+};
+
+/**
+ * Profilo del filetto con il gioco già applicato.
+ * Il gioco è una distanza PERPENDICOLARE ai fianchi, non un aumento del
+ * diametro: allargare solo il raggio lascerebbe i fianchi a metà del gioco
+ * chiesto, ed è lì che una vite stampata si pianta.
+ * @returns {{rMax:number,rMin:number,cresta:number,fondo:number,fianco:number}} mm
+ */
+export function profiloFiletto({ d, passo, filetto, gioco }, interno){
+  const f = FILETTI[filetto] ?? FILETTI.iso;
+  const g = interno ? gioco : -gioco;
+  const prof = (interno ? f.profInt : f.prof) * passo;
+  const fianco = prof * Math.tan(f.mezzo);
+  const largo = f.cresta * passo + 2 * g * (1 / Math.cos(f.mezzo) - Math.tan(f.mezzo));
+  /* cresta e fondo non possono sparire: sui passi fini il gioco sui fianchi
+     si ferma prima, e resta tutto quello radiale */
+  const min = .04 * passo;
+  const cresta = Math.min(passo - 2 * fianco - min, Math.max(min, largo));
+  const rMax = d / 2 + g;
+  return { rMax, rMin: rMax - prof, cresta, fondo: passo - 2 * fianco - cresta, fianco };
+}
+
+/* ================= descrizione dei campi ================= */
+const num = (k, label, def, min, max, step, o = {}) => ({ t:'num', k, label, def, min, max, step, u:'mm', intero: o.u === '', ...o });
+const sel = (k, label, def, opts, o = {}) => ({ t:'sel', k, label, def, opts, ...o });
+const si  = (k, label, def, o = {}) => ({ t:'si', k, label, def, ...o });
+const sez = (titolo, campi) => ({ titolo, campi });
+
+const campiFiletto = (se = () => true) => [
+  num('d', 'Diametro nominale', 8, 2, 100, .1, { misura:true, se }),
+  num('passo', 'Passo', 1.25, .4, 12, .05, { se }),
+  sel('filetto', 'Profilo', 'iso', [['iso', 'Metrico 60°'], ['trap', 'Trapezio 30°']], { se }),
+  sel('verso', 'Verso', 'dx', [['dx', 'Destro'], ['sx', 'Sinistro']], { se }),
+];
+const gioco = (se) => num('gioco', 'Gioco per lato', .1, 0, .6, .01, { se,
+  nota:'spazio lasciato su ogni superficie del filetto: 0,10 è un buon inizio, alza se avvita duro' });
+const copie = num('copie', 'Copie sul piatto', 1, 1, 20, 1, { u:'' });
+
+const conTesta = p => p.testa !== 'nessuna';
+const conImpronta = p => p.impronta !== 'nessuna';
+
+export const FAMIGLIE = {
+  vite: {
+    nome:'Vite e bullone', nota:'testa, gambo, filetto',
+    sezioni: [
+      sez('Filetto', campiFiletto()),
+      sez('Gambo', [
+        num('L', 'Lunghezza', 30, 3, 240, .5, { nota:'sotto testa; per la testa svasata è la lunghezza totale' }),
+        num('Lf', 'Tratto filettato', 30, 2, 240, .5),
+        gioco(),
+      ]),
+      sez('Testa', [
+        sel('testa', 'Forma', 'esagonale', [['esagonale', 'Esagonale'], ['cilindrica', 'Cilindrica'],
+          ['svasata', 'Svasata 90°'], ['bombata', 'Bombata'], ['zigrinata', 'Zigrinata'],
+          ['nessuna', 'Senza (barra, grano)']]),
+        num('testaD', 'Diametro testa', 13, 3, 200, .1, { se: conTesta,
+          etichetta: p => p.testa === 'esagonale' ? 'Chiave (fra i piani)' : 'Diametro testa' }),
+        num('testaH', 'Altezza testa', 5.3, 1, 100, .1, { se: p => conTesta(p) && p.testa !== 'svasata' }),
+        sel('impronta', 'Impronta', 'nessuna', [['nessuna', 'Nessuna'], ['esagono', 'Brugola'],
+          ['taglio', 'Taglio'], ['croce', 'Croce']]),
+        num('chiave', 'Chiave', 6, .6, 80, .1, { se: conImpronta,
+          etichetta: p => p.impronta === 'esagono' ? 'Chiave a brugola' : "Larghezza dell'intaglio" }),
+        num('improntaP', "Profondità dell'impronta", 3, .5, 80, .1, { se: conImpronta }),
+      ]),
+      sez('Insieme', [
+        si('conDado', 'Aggiungi il dado', false),
+        si('conRondella', 'Aggiungi la rondella', false),
+        copie,
+      ]),
+    ],
+    auto(p){
+      const n = norma(p.d), q = { passo: n.passo, Lf: p.L };
+      const T = {
+        esagonale:  [n.chiave, n.testaH],
+        cilindrica: [n.cilD, p.d],
+        svasata:    [arr(1.92 * p.d), 0],
+        bombata:    [arr(1.75 * p.d), arr(.55 * p.d)],
+        zigrinata:  [arr(2 * p.d), arr(.8 * p.d)],
+        nessuna:    [0, 0],
+      }[p.testa];
+      if (T[0]) q.testaD = T[0];
+      if (T[1]) q.testaH = T[1];
+      q.impronta = ['cilindrica', 'svasata', 'bombata'].includes(p.testa) ? 'esagono' : 'nessuna';
+      const h = altezzaTesta({ ...p, testaD: q.testaD ?? p.testaD, testaH: q.testaH ?? p.testaH });
+      const piccola = { cilindrica: 1, esagonale: 1, zigrinata: 1, svasata: .8, bombata: .8, nessuna: .66 }[p.testa];
+      q.chiave = p.impronta === 'esagono' ? arr(n.brugola * piccola, piccola === 1 ? .1 : .5)
+        : arr(Math.max(.8, .2 * p.d));
+      q.improntaP = arr(conTesta(p) ? h * (p.testa === 'svasata' ? .6 : p.impronta === 'esagono' ? .5 : .4) : .5 * p.d);
+      return q;
+    },
+    titolo: p => `${p.testa === 'nessuna' ? 'Barra' : 'Vite'} ${siglaD(p.d)} × ${it(p.L)}`,
+    verifica: verificaVite,
+  },
+
+  dado: {
+    nome:'Dado', nota:'esagonale, cieco, flangiato, a farfalla',
+    sezioni: [
+      sez('Filetto', [...campiFiletto(), gioco()]),
+      sez('Corpo', [
+        sel('tipo', 'Forma', 'esagonale', [['esagonale', 'Esagonale'], ['quadro', 'Quadro'],
+          ['flangiato', 'Flangiato'], ['cieco', 'Cieco'], ['zigrinato', 'Zigrinato'], ['farfalla', 'A farfalla']]),
+        num('s', 'Chiave', 13, 4, 200, .1, {
+          etichetta: p => ['zigrinato', 'farfalla'].includes(p.tipo) ? 'Diametro esterno' : 'Chiave (fra i piani)' }),
+        num('m', 'Altezza filettata', 6.8, 1.5, 150, .1),
+        num('flangiaD', 'Diametro flangia', 18, 5, 210, .1, { se: p => p.tipo === 'flangiato' }),
+        num('flangiaH', 'Spessore flangia', 1.5, .6, 30, .1, { se: p => p.tipo === 'flangiato' }),
+        copie,
+      ]),
+    ],
+    auto(p){
+      const n = norma(p.d);
+      return { passo: n.passo,
+        s: { zigrinato: arr(2 * p.d), farfalla: arr(1.8 * p.d) }[p.tipo] ?? n.chiave,
+        m: n.dadoH, flangiaD: arr(2.2 * p.d), flangiaH: arr(Math.max(1.2, .16 * p.d)) };
+    },
+    titolo: p => `Dado ${siglaD(p.d)}`,
+    verifica: verificaDado,
+  },
+
+  rondella: {
+    nome:'Rondella', nota:'piana, di ogni misura',
+    sezioni: [sez('Misure', [
+      num('d', 'Per vite', 8, 2, 100, .1, { misura:true }),
+      num('foro', 'Foro', 8.4, 1, 150, .1),
+      num('esterno', 'Diametro esterno', 16, 3, 210, .1),
+      num('h', 'Spessore', 1.6, .4, 50, .1),
+      copie,
+    ])],
+    auto(p){ const n = norma(p.d); return { foro: n.ronForo, esterno: n.ronEst, h: n.ronH }; },
+    titolo: p => `Rondella ${it(p.foro)} × ${it(p.esterno)} × ${it(p.h)}`,
+    verifica(p, r){ parete(r, (p.esterno - p.foro) / 2, "fra foro e bordo esterno"); },
+  },
+
+  distanziale: {
+    nome:'Distanziale', nota:'boccola, colonnina, manicotto',
+    sezioni: [
+      sez('Corpo', [
+        sel('forma', 'Forma', 'tondo', [['tondo', 'Tondo'], ['esagonale', 'Esagonale']]),
+        num('esterno', 'Esterno', 16, 3, 210, .1, {
+          etichetta: p => p.forma === 'tondo' ? 'Diametro esterno' : 'Chiave (fra i piani)' }),
+        num('h', 'Altezza', 20, 1, 250, .5),
+        num('flangiaD', 'Diametro flangia', 0, 0, 210, .5, { nota:'0 = senza flangia' }),
+        num('flangiaH', 'Spessore flangia', 3, .6, 50, .1, { se: p => p.flangiaD > 0 }),
+      ]),
+      sez('Foro', [
+        sel('foro', 'Tipo', 'liscio', [['liscio', 'Liscio passante'], ['filettato', 'Filettato']]),
+        num('foroD', 'Diametro del foro', 8.4, .5, 200, .1, { se: p => p.foro === 'liscio' }),
+        ...campiFiletto(p => p.foro === 'filettato'),
+        gioco(p => p.foro === 'filettato'),
+        copie,
+      ]),
+    ],
+    auto(p){ return { passo: norma(p.d).passo }; },
+    titolo: p => `Distanziale ${it(p.esterno)} × ${it(p.h)}`,
+    verifica(p, r){
+      const filo = p.foro === 'filettato';
+      if (filo) filettoStampabile(p, r);
+      parete(r, p.esterno / 2 - (filo ? p.d / 2 + p.gioco : p.foroD / 2), 'attorno al foro');
+      if (p.flangiaD > 0 && p.flangiaH >= p.h) r.errori.push("La flangia è più alta del distanziale.");
+      if (p.flangiaD > 0 && p.flangiaD <= p.esterno) r.avvisi.push('La flangia non sporge dal corpo.');
+    },
+  },
+
+  piastra: {
+    nome:'Piastra forata', nota:'angoli tondi, griglia di fori',
+    sezioni: [
+      sez('Piastra', [
+        num('X', 'Lunghezza', 80, 5, 220, .5), num('Y', 'Larghezza', 50, 5, 220, .5),
+        num('h', 'Spessore', 4, .6, 100, .1), num('R', 'Raggio degli angoli', 5, 0, 110, .5),
+      ]),
+      sez('Fori', [
+        num('nx', 'Fori sulla lunghezza', 2, 0, 20, 1, { u:'' }), num('ny', 'Fori sulla larghezza', 2, 0, 20, 1, { u:'' }),
+        num('foroD', 'Diametro dei fori', 5.3, .5, 100, .1, { se: haFori }),
+        num('margine', 'Bordo → centro del foro', 8, 1, 110, .5, { se: haFori }),
+        si('svaso', 'Svasatura a 90° per viti a filo', false, { se: haFori }),
+        copie,
+      ]),
+    ],
+    titolo: p => `Piastra ${it(p.X)} × ${it(p.Y)} × ${it(p.h)}`,
+    verifica(p, r){
+      if (p.R > Math.min(p.X, p.Y) / 2) r.avvisi.push('Raggio degli angoli ridotto a metà del lato corto.');
+      if (!haFori(p)) return;
+      const D = p.svaso ? svasoD(p) : p.foroD;
+      const passi = [[p.nx, p.X], [p.ny, p.Y]].filter(([n]) => n > 1).map(([n, l]) => (l - 2 * p.margine) / (n - 1));
+      if (Math.min(p.X, p.Y) < 2 * p.margine && (p.nx > 1 || p.ny > 1)) r.errori.push('Il margine supera metà della piastra: i fori si scavalcano.');
+      else if (passi.length) parete(r, Math.min(...passi) - D, 'fra un foro e l\'altro');
+      /* con un solo foro per lato il foro è centrato e il margine non conta */
+      parete(r, Math.min(p.nx > 1 ? p.margine : p.X / 2, p.ny > 1 ? p.margine : p.Y / 2) - D / 2, 'fra foro e bordo');
+    },
+  },
+
+  staffa: {
+    nome:'Staffa a L', nota:'due ali forate, rinforzo',
+    sezioni: [
+      sez('Ali', [
+        num('A', 'Ala orizzontale', 50, 8, 220, .5), num('B', 'Ala verticale', 50, 8, 220, .5),
+        num('W', 'Larghezza', 25, 4, 220, .5), num('t', 'Spessore', 5, 1, 50, .1),
+        si('rinforzo', 'Fazzoletto di rinforzo', true),
+      ]),
+      sez('Fori', [
+        num('n', 'Fori per ala', 2, 0, 10, 1, { u:'' }),
+        num('foroD', 'Diametro dei fori', 5.3, .5, 100, .1, { se: p => p.n > 0 }),
+        copie,
+      ]),
+    ],
+    titolo: p => `Staffa ${it(p.A)} × ${it(p.B)} × ${it(p.W)}`,
+    verifica(p, r){
+      if (p.t >= Math.min(p.A, p.B) - 1) { r.errori.push('Lo spessore è più grande delle ali.'); return; }
+      const libera = p.W - (p.rinforzo ? p.t : 0);
+      if (libera <= 1) { r.errori.push('Con il rinforzo la larghezza non basta: allarga la staffa.'); return; }
+      if (p.n > 0){
+        parete(r, (libera - p.foroD) / 2, 'fra foro e bordo');
+        parete(r, (Math.min(p.A, p.B) - p.t) / p.n - p.foroD, "fra un foro e l'altro");
+      }
+    },
+  },
+
+  ingranaggio: {
+    nome:'Ingranaggio', nota:'denti dritti a evolvente',
+    sezioni: [
+      sez('Dentatura', [
+        num('mod', 'Modulo', 2, .5, 10, .1, { nota:'due ruote ingranano solo con lo stesso modulo' }),
+        num('z', 'Numero di denti', 20, 6, 120, 1, { u:'' }),
+        num('h', 'Spessore', 8, 1, 100, .5),
+        num('gioco', 'Gioco fra i denti', .15, 0, 1, .01),
+      ]),
+      sez('Mozzo', [
+        num('foroD', "Foro dell'albero", 8, 0, 150, .1, { nota:'0 = senza foro' }),
+        si('piatto', 'Foro a D (albero con spianatura)', false, { se: p => p.foroD > 0 }),
+        num('mozzoD', 'Diametro mozzo', 18, 0, 200, .5, { nota:'0 = senza mozzo' }),
+        num('mozzoH', 'Sporgenza del mozzo', 5, .5, 100, .5, { se: p => p.mozzoD > 0 }),
+        copie,
+      ]),
+    ],
+    titolo: p => `Ingranaggio m${it(p.mod)} z${p.z}`,
+    verifica(p, r){
+      const rf = p.mod * (p.z / 2 - 1.25);
+      if (p.foroD > 0) parete(r, rf - p.foroD / 2, 'fra foro e fondo dei denti');
+      if (p.foroD > 0 && p.mozzoD > 0) parete(r, (p.mozzoD - p.foroD) / 2, 'del mozzo');
+      if (p.mozzoD / 2 > rf) r.errori.push('Il mozzo copre i denti: riducilo o aumenta i denti.');
+      if (p.z < 14) r.avvisi.push('Con meno di 14 denti il piede è indebolito: funziona, ma con carichi leggeri.');
+      if (p.mod < 1) r.avvisi.push('Modulo sotto 1: denti al limite di un ugello da 0,4.');
+    },
+  },
+
+  scatola: {
+    nome:'Scatola', nota:'con coperchio a incastro',
+    sezioni: [sez('Scatola', [
+      num('X', 'Lunghezza esterna', 80, 8, 220, .5), num('Y', 'Larghezza esterna', 60, 8, 220, .5),
+      num('Z', 'Altezza esterna', 40, 4, 250, .5),
+      num('t', 'Parete', 2, .8, 20, .1), num('fondo', 'Fondo', 2, .6, 20, .1),
+      num('R', 'Raggio degli angoli', 6, 0, 110, .5),
+      si('coperchio', 'Coperchio', true),
+      num('gioco', 'Gioco del coperchio', .15, 0, 1, .01, { se: p => p.coperchio }),
+      copie,
+    ])],
+    titolo: p => `Scatola ${it(p.X)} × ${it(p.Y)} × ${it(p.Z)}`,
+    verifica(p, r){
+      if (2 * p.t >= Math.min(p.X, p.Y) - 2) r.errori.push('Le pareti riempiono tutta la scatola.');
+      else if (p.coperchio && Math.min(p.X, p.Y) - 4 * p.t - 2 * p.gioco < 2)
+        r.errori.push('Non resta spazio per il bordo del coperchio.');
+      if (p.fondo >= p.Z - 1) r.errori.push('Il fondo è alto quanto la scatola.');
+      if (p.t < PARETE_OK) r.avvisi.push('Parete sotto 1,2 mm: fragile.');
+    },
+  },
+
+  libero: {
+    nome:'Pezzo libero', nota:'somma e sottrai solidi',
+    sezioni: [],
+    titolo: () => 'Pezzo libero',
+    verifica(p, r, solidi){
+      if (!solidi.length) r.errori.push('Aggiungi almeno un solido.');
+      else if (solidi[0].op !== 'piu') r.errori.push('Il primo solido deve aggiungere materiale.');
+      solidi.forEach((s, i) => {
+        if (s.tipo === 'toro' && s.b >= s.a) r.errori.push(`Solido ${i + 1}: la sezione del toro è più grande del toro.`);
+        if (s.tipo === 'filetto') filettoStampabile({ d: s.a, passo: s.b }, r, `Solido ${i + 1}: `);
+      });
+    },
+  },
+};
+export const FAMIGLIA_KEYS = Object.keys(FAMIGLIE);
+
+/* ================= solidi del pezzo libero ================= */
+const quota = (label, def, min = .2, max = 250, step = .1) => ({ label, def, min, max, step });
+export const SOLIDI = {
+  box:     { nome:'Parallelepipedo', a:quota('Lungo X', 30), b:quota('Largo Y', 30), c:quota('Alto Z', 10) },
+  cil:     { nome:'Cilindro',  a:quota('Diametro', 20), c:quota('Altezza', 20) },
+  cono:    { nome:'Cono',      a:quota('Ø alla base', 20), b:quota('Ø in cima', 10, 0), c:quota('Altezza', 15) },
+  prisma:  { nome:'Prisma',    a:quota('Fra i piani', 20), n:{ ...quota('Lati', 6, 3, 12, 1), intero:true }, c:quota('Altezza', 10) },
+  sfera:   { nome:'Sfera',     a:quota('Diametro', 20) },
+  toro:    { nome:'Toro',      a:quota('Ø medio', 30), b:quota('Ø sezione', 6) },
+  filetto: { nome:'Filetto ISO', a:quota('Diametro', 12, 2, 100), b:quota('Passo', 1.75, .4, 12, .05), c:quota('Lunghezza', 20, 1) },
+};
+export const OPERAZIONI = { piu:'Aggiungi', meno:'Sottrai', comune:'Interseca' };
+export const POSA = {
+  x: quota('X', 0, -250, 250, .5), y: quota('Y', 0, -250, 250, .5), z: quota('Z base', 0, -250, 250, .5),
+  rx: quota('Ruota X', 0, -180, 180, 5), ry: quota('Ruota Y', 0, -180, 180, 5), rz: quota('Ruota Z', 0, -180, 180, 5),
+};
+const DIM = ['a', 'b', 'c', 'n'], POS = Object.keys(POSA);
+
+export function nuovoSolido(tipo = 'box', op = 'piu'){
+  return sanaSolido({ tipo, op });
+}
+/** Riporta un solido nei limiti; le quote che il tipo non usa spariscono. */
+export function sanaSolido(s){
+  const tipo = Object.hasOwn(SOLIDI, s?.tipo) ? s.tipo : 'box';
+  const out = { tipo, op: Object.hasOwn(OPERAZIONI, s?.op) ? s.op : 'piu' };
+  for (const k of DIM) if (SOLIDI[tipo][k]) out[k] = sanaNum(SOLIDI[tipo][k], s[k]);
+  for (const k of POS) out[k] = sanaNum(POSA[k], s[k]);
+  return out;
+}
+const SOLIDI_INIZIALI = () => [
+  sanaSolido({ tipo:'box', op:'piu', a:50, b:30, c:8 }),
+  sanaSolido({ tipo:'cil', op:'piu', a:20, c:20 }),
+  sanaSolido({ tipo:'cil', op:'meno', a:10, c:20 }),
+];
+
+/* ================= stato ================= */
+export const campiDi = fam => FAMIGLIE[fam].sezioni.flatMap(s => s.campi);
+
+export function sanaNum(f, v){
+  const n = typeof v === 'string' ? Number(v.trim().replace(',', '.') || NaN) : Number(v ?? NaN);
+  if (!Number.isFinite(n)) return f.def;
+  const c = Math.min(f.max, Math.max(f.min, n));
+  return f.intero ? Math.round(c) : +c.toFixed(2);
+}
+function sanaCampo(f, v){
+  if (f.t === 'num') return sanaNum(f, v);
+  if (f.t === 'si') return v === undefined ? f.def : v === true || v === '1';
+  return f.opts.some(([k]) => k === v) ? v : f.def;
+}
+
+export function nuovoStato(fam = 'vite'){
+  if (!Object.hasOwn(FAMIGLIE, fam)) fam = 'vite';
+  const campi = campiDi(fam), p = Object.fromEntries(campi.map(f => [f.k, f.def]));
+  /* si parte sempre dalle quote di norma: una quota di partenza diversa
+     sembrerebbe scritta a mano, e non seguirebbe più il diametro */
+  for (let giro = 0; giro < 3; giro++)
+    for (const [k, v] of Object.entries(FAMIGLIE[fam].auto?.(p) ?? {}))
+      p[k] = sanaCampo(campi.find(f => f.k === k), v);
+  return { fam, p, solidi: fam === 'libero' ? SOLIDI_INIZIALI() : [] };
+}
+
+/**
+ * Cambia una misura e trascina quelle che ne derivano per norma — ma solo se
+ * erano ancora al valore di norma: ciò che è stato scritto a mano resta.
+ */
+export function imposta(stato, chiave, valore){
+  const F = FAMIGLIE[stato.fam], campo = campiDi(stato.fam).find(f => f.k === chiave);
+  if (!campo) return stato;
+  const p = { ...stato.p };
+  const toccate = new Set([chiave]);
+  let prima = F.auto?.(p);
+  p[chiave] = sanaCampo(campo, valore);
+  /* l'impronta dipende dalla testa e la chiave dall'impronta: si ripete finché
+     non cambia più nulla (due giri bastano, tre è il margine) */
+  for (let giro = 0; F.auto && giro < 3; giro++){
+    const dopo = F.auto(p);
+    let mosso = false;
+    for (const [k, v] of Object.entries(dopo)){
+      if (toccate.has(k) || p[k] === v) continue;
+      const f = campiDi(stato.fam).find(c => c.k === k);
+      if (p[k] !== sanaCampo(f, prima[k])) continue;
+      p[k] = sanaCampo(f, v);
+      mosso = true;
+    }
+    prima = { ...dopo };
+    if (!mosso) break;
+  }
+  return { ...stato, p };
+}
+
+/** Riporta alla norma tutte le quote derivate (scelta di una misura M). */
+export function impostaMisura(stato, d){
+  const s = { ...stato, p: { ...stato.p, d } };
+  const auto = FAMIGLIE[s.fam].auto?.(s.p) ?? {};
+  for (const [k, v] of Object.entries(auto)) if (k !== 'Lf' && k !== 'impronta') s.p[k] = v;
+  /* seconda passata: la profondità dell'impronta segue la testa appena scritta */
+  const bis = FAMIGLIE[s.fam].auto?.(s.p) ?? {};
+  for (const k of ['chiave', 'improntaP']) if (k in bis) s.p[k] = bis[k];
+  return s;
+}
+
+export function codifica({ fam, p, solidi }){
+  const q = new URLSearchParams({ o: OFF_V, f: fam });
+  for (const f of campiDi(fam)) q.set(f.k, f.t === 'si' ? (p[f.k] ? '1' : '0') : p[f.k]);
+  if (fam === 'libero') for (const s of solidi)
+    q.append('s', [s.tipo, s.op, ...DIM.map(k => s[k] ?? ''), ...POS.map(k => s[k])].join('_'));
+  return q.toString();
+}
+
+/** Link → stato. Ogni valore illeggibile torna a quello di partenza. */
+export function decodifica(str){
+  const q = new URLSearchParams(String(str || '').replace(/^[#?]/, ''));
+  if (q.get('o') !== OFF_V || !Object.hasOwn(FAMIGLIE, q.get('f') ?? '')) return null;
+  const s = nuovoStato(q.get('f'));
+  for (const f of campiDi(s.fam)) if (q.has(f.k)) s.p[f.k] = sanaCampo(f, q.get(f.k));
+  if (s.fam === 'libero') s.solidi = q.getAll('s').slice(0, SOLIDI_MAX).map(t => {
+    const v = t.split('_');
+    const o = { tipo: v[0], op: v[1] };
+    [...DIM, ...POS].forEach((k, i) => { if (v[i+2]) o[k] = v[i+2]; });
+    return sanaSolido(o);
+  });
+  return s;
+}
+
+/** @returns {{errori:string[], avvisi:string[]}} gli errori impediscono l'export */
+export function verifica({ fam, p, solidi }){
+  const r = { errori: [], avvisi: [] };
+  FAMIGLIE[fam].verifica(p, r, solidi);
+  return r;
+}
+export const titolo = s => FAMIGLIE[s.fam].titolo(s.p);
+
+/** Nome del file: parlante, ordinabile, senza caratteri scomodi. */
+export const nomeFile = (s, ext) => 'officina-' + titolo(s).toLowerCase()
+  .replace(/ø/g, 'd').replace(/ × /g, 'x').replace(/,/g, '.').replace(/[^a-z0-9.]+/g, '-') + '.' + ext;
+
+/* ================= regole condivise ================= */
+export const it = n => String(+Number(n).toFixed(2)).replace('.', ',');
+export const siglaD = d => (MISURE.includes(d) ? 'M' : 'Ø') + it(d);
+export function haFori(p){ return p.nx > 0 && p.ny > 0; }
+
+/** Diametro della svasatura in superficie: resta comunque un filo di foro dritto. */
+export const svasoD = p => p.foroD + 2 * Math.min(p.foroD / 2, p.h - .4);
+
+export const altezzaTesta = p => p.testa === 'nessuna' ? 0
+  : p.testa === 'svasata' ? Math.max(0, (p.testaD - p.d) / 2) : p.testaH;
+/** Dove finisce la vite: la svasata si misura a filo, le altre sotto testa. */
+export const altezzaVite = p => p.L + (p.testa === 'svasata' ? 0 : altezzaTesta(p));
+
+function parete(r, mm, dove){
+  if (mm < PARETE_MIN) r.errori.push(`Non resta materiale ${dove} (${it(mm)} mm).`);
+  else if (mm < PARETE_OK) r.avvisi.push(`Solo ${it(mm)} mm ${dove}: fragile, meglio almeno 1,2.`);
+}
+function filettoStampabile(p, r, pre = ''){
+  if (p.passo > p.d * .4) r.errori.push(`${pre}Passo troppo grande per un diametro di ${it(p.d)} mm.`);
+  else if (p.passo < p.d / 80) r.errori.push(`${pre}Passo troppo fine per un diametro di ${it(p.d)} mm.`);
+  else if (p.passo < .8) r.avvisi.push(`${pre}Passo di ${it(p.passo)} mm: con un ugello da 0,4 il filetto esce impastato. Meglio da M5 in su, o ugello da 0,2.`);
+}
+
+function verificaVite(p, r){
+  filettoStampabile(p, r);
+  const { rMin } = profiloFiletto(p, false);
+  if (rMin < .5) return;                               // già segnalato dal passo
+  const h = altezzaTesta(p), tot = altezzaVite(p), svasata = p.testa === 'svasata';
+  if (tot > ALTEZZA_MAX) r.errori.push(`Alta ${it(tot)} mm: la stampante arriva a ${ALTEZZA_MAX}.`);
+  if (p.testa !== 'nessuna' && p.testaD <= p.d + .4) r.errori.push('La testa deve essere più larga del gambo.');
+  if (svasata && p.L < h + 2) r.errori.push('Vite più corta della sua testa svasata.');
+  const gambo = p.L - (svasata ? h : 0);
+  if (p.Lf > gambo + .01 && !svasata) r.avvisi.push('Il tratto filettato supera il gambo: filettata tutta.');
+  if (tot / p.d > 12) r.avvisi.push('Molto snella: stampala con il bordo (è già nel 3MF).');
+  if (p.impronta === 'nessuna') return;
+
+  const max = p.testa === 'nessuna' ? p.L / 2 : h;
+  if (p.impronta !== 'esagono'){
+    if (p.improntaP > max * .8) r.errori.push("L'intaglio taglia la testa: riduci la profondità.");
+    if (p.chiave > (p.testa === 'nessuna' ? p.d : p.testaD) / 3) r.errori.push("L'intaglio è troppo largo.");
+    return;
+  }
+  const rk = p.chiave / Math.sqrt(3);
+  if (p.testa === 'nessuna'){
+    parete(r, rMin - rk, 'attorno alla brugola');
+    if (p.improntaP + rk > p.L - 1) r.errori.push('La brugola attraversa tutto il pezzo.');
+    return;
+  }
+  /* la brugola finisce a cono di 45°: qui si misura quanto ne arriva nel gambo */
+  const nelGambo = p.improntaP >= h ? rk : rk - (h - p.improntaP);
+  if (nelGambo > 0) parete(r, rMin - nelGambo, 'fra brugola e gambo');
+  const bordo = svasata ? p.testaD / 2 - Math.min(p.improntaP, h)
+    : p.testa === 'bombata' ? raggioBombata(p, 0) : p.testaD / 2;
+  parete(r, bordo - rk, 'attorno alla brugola');
+  if (p.improntaP + rk > tot - 1) r.errori.push('La brugola attraversa tutta la vite.');
+}
+
+function verificaDado(p, r){
+  filettoStampabile(p, r);
+  const rf = p.d / 2 + p.gioco;
+  parete(r, p.s / 2 - rf, 'fra filetto ed esterno');
+  if (p.tipo === 'flangiato'){
+    if (p.flangiaH >= p.m) r.errori.push('La flangia è più alta del dado.');
+    if (p.flangiaD <= p.s) r.avvisi.push('La flangia non sporge dal dado.');
+  }
+  if (p.m < 2 * p.passo) r.avvisi.push('Meno di due filetti in presa.');
+}
+
+/** Testa bombata: spianata dove tocca il piatto, mai oltre 45° di sbalzo. */
+export function raggioBombata(p, z){
+  const R = p.testaD / 2, r0 = Math.max(R * .3, R - .636 * p.testaH);
+  return r0 + (R - r0) * Math.sin(Math.PI / 2 * Math.min(1, z / p.testaH));
+}

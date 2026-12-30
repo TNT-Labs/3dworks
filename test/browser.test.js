@@ -266,6 +266,44 @@ test('dalla pagina account si scaricano i propri dati e si elimina tutto', async
   await anon.close();
 });
 
+test("l'Officina costruisce una vite su misura e la fa scaricare, senza account", async () => {
+  await page.goto(base + '/officina.html', { waitUntil: 'networkidle' });
+  const scheda = testo => page.waitForFunction(t => document.getElementById('capTxt').textContent.includes(t)
+    && !document.getElementById('dl').disabled, testo, { timeout: SLOW });
+  await scheda('Vite M8 × 30');
+
+  /* la misura M trascina le quote di norma, la lunghezza resta quella scelta */
+  await page.selectOption('#misura', '10');
+  await page.fill('#f_L', '45.5');
+  await scheda('Vite M10 × 45,5');
+  assert.equal(await page.inputValue('#f_testaD'), '16');
+  assert.equal(await page.inputValue('#f_passo'), '1.5');
+  await page.check('#f_conDado');
+  await page.waitForFunction(() => document.getElementById('misure').textContent.includes('Dado M10'), null, { timeout: SLOW });
+
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: SLOW }), page.click('#dl')]);
+  assert.equal(d.suggestedFilename(), 'officina-vite-m10x45.5.3mf');
+
+  /* un pezzo impossibile lo dice e non si scarica */
+  await page.fill('#f_testaD', '5');
+  await page.waitForSelector('#avvisi .notice--bad', { timeout: SLOW });
+  assert.equal(await page.isDisabled('#dl'), true);
+});
+
+test('il pezzo libero si compone nella pagina e il link lo riapre uguale', async () => {
+  await page.click('[data-f="libero"]');
+  await page.waitForFunction(() => !document.getElementById('dl').disabled
+    && document.getElementById('capTxt').textContent.includes('50 × 30 × 20'), null, { timeout: SLOW });
+  await page.click('#addSolido');
+  await page.fill('#s3_a', '90');
+  await page.waitForFunction(() => document.getElementById('capTxt').textContent.includes('90 × 30 × 20'), null, { timeout: SLOW });
+  const url = page.url();
+  await page.goto('about:blank');
+  await page.goto(url);
+  await page.waitForFunction(() => document.getElementById('capTxt').textContent.includes('90 × 30 × 20'), null, { timeout: SLOW });
+  assert.equal(await page.inputValue('#s3_a'), '90');
+});
+
 test('nessun errore JavaScript lungo tutto il percorso', () => {
   assert.deepEqual(problems, []);
 });
