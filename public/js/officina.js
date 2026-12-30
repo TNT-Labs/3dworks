@@ -3,8 +3,8 @@
    Il modulo nasce dal catalogo: aggiungere una famiglia là la fa comparire
    qui. Tutta la geometria sta nel Worker; niente viene spedito al server.
    ===================================================================== */
-import { FAMIGLIE, FAMIGLIA_KEYS, MISURE, OPERAZIONI, POLLICI, POSA, SOLIDI, SOLIDI_MAX, altezzaTesta, codifica, decodifica, frazione,
-         imposta, impostaMisura, it, nomeFile, nuovoSolido, nuovoStato, profiloFiletto, sanaSolido, titolo } from './officina/catalogo.js';
+import { FAMIGLIE, FAMIGLIA_KEYS, MISURE, OPERAZIONI, POLLICI, POSA, SOLIDI, SOLIDI_MAX, altezzaTesta, codifica, decodifica, frazione, fuoriNorma,
+         imposta, impostaMisura, it, nomeFile, nuovoSolido, nuovoStato, profiloFiletto, ripristina, sanaSolido, titolo } from './officina/catalogo.js';
 import { ScenaPezzi } from './officina/scena.js';
 import { saveBlob } from './exporter.js';
 import { fmtBytes } from './format.js';
@@ -212,8 +212,11 @@ function campoMisura(f){
   s.append(...gruppi.map(([label, voci]) => crea('optgroup', { label }, ...voci.map(([v, t]) => crea('option', { value:v }, t)))));
   const voci = new Set([...s.options].map(o => o.value));
   const corrente = ({ d, passo }) => [String(d), `${d}|${passo}`].find(v => voci.has(v)) ?? '';
-  const el = crea('div', { class:'ctl ctl--riga' }, crea('label', { htmlFor:'misura' }, 'Misura'), s);
-  return { el, aggiorna(){ el.hidden = !(f.se?.(stato.p) ?? true); s.value = corrente(stato.p); } };
+  const el = crea('div', { class:'ctl ctl--riga ctl--misura' }, crea('label', { htmlFor:'misura' }, 'Misura'), s);
+  const norma = crea('button', { type:'button', class:'mini', id:'norma' }, 'Riporta alle quote di norma');
+  norma.addEventListener('click', () => cambia(ripristina(stato), { subito:true }));
+  el.append(norma);
+  return { el, aggiorna(){ el.hidden = !(f.se?.(stato.p) ?? true); norma.hidden = !fuoriNorma(stato); s.value = corrente(stato.p); } };
 }
 
 function modulo(){

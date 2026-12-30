@@ -293,6 +293,12 @@ test("l'Officina costruisce una vite su misura e la fa scaricare, senza account"
   assert.equal(await page.inputValue('#f_passo'), '1.27');
   assert.equal(await page.inputValue('#misura'), '6.35|1.27');
 
+  await page.fill('#f_dadoS', '20');
+  await page.selectOption('#misura', '6');
+  await scheda('Vite M6');
+  assert.equal(await page.inputValue('#f_dadoS'), '20', 'la larghezza scelta resta cambiando filetto');
+  await page.click('#norma');
+  assert.equal(await page.inputValue('#f_dadoS'), '10');
   await page.fill('#f_dadoH', '0.5');
   await page.waitForFunction(() => /× 0,5 mm/.test(document.getElementById('misure').textContent), null, { timeout: SLOW });
 
