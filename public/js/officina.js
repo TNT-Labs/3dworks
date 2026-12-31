@@ -189,7 +189,8 @@ function campoNumero(f){
 
 function campoScelta(f){
   const s = selettore('f_' + f.k, f.opts, v => cambia(imposta(stato, f.k, v), { subito:true }));
-  const el = crea('div', { class:'ctl ctl--riga' }, crea('label', { htmlFor:s.id }, f.label), s);
+  const el = crea('div', { class:'ctl ctl--riga' }, crea('label', { htmlFor:s.id }, f.label), s,
+    ...(f.nota ? [crea('p', { class:'fine' }, f.nota)] : []));
   return { el, aggiorna(){ el.hidden = !(f.se?.(stato.p) ?? true); s.value = stato.p[f.k]; } };
 }
 

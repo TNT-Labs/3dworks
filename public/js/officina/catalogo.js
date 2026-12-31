@@ -15,6 +15,8 @@ export const PARETE_OK = 1.2;
 /** Sotto questo non è più un pezzo sottile, è una mesh che si buca. */
 export const PARETE_MIN = .05;
 export const SOLIDI_MAX = 24;
+/** Spessore del bordo a incastro dei copriscatola. */
+export const BORDO = 1.6;
 
 /* ================= misure normalizzate =================
    d · passo grosso (ISO 261) · chiave e testa esagonale (ISO 4014/4017) ·
@@ -139,6 +141,25 @@ const campiFiletto = (se = () => true) => [
 const gioco = (se) => num('gioco', 'Gioco per lato', .1, 0, .6, .01, { se,
   nota:'spazio lasciato su ogni superficie del filetto: 0,10 è un buon inizio, alza se avvita duro' });
 const copie = num('copie', 'Copie sul piatto', 1, 1, 20, 1, { u:'' });
+
+/* ================= scatole elettriche da muro =================
+   Placca · interassi delle viti · luce interna indicativa per il bordo a
+   incastro. `certo`: interasse riportato da più rivenditori e produttori
+   (503: 83,5 · 504: 108,5 · tonda: 60). Per le altre le quote pubblicate
+   riguardano la scatola, non le viti: sono un punto di partenza e la pagina
+   chiede di misurare. La 294 × 152 non c'è: il coperchio supera il piatto. */
+export const SCATOLE = {
+  s503:  { nome:'503', voce:'503 · 3 moduli', X:120, Y:83, viti:'2', ix:83.5, iy:60, lx:102, ly:68, certo:true },
+  s504:  { nome:'504', voce:'504 · 4 moduli', X:145, Y:83, viti:'2', ix:108.5, iy:60, lx:116, ly:68, certo:true },
+  s506:  { nome:'506L', voce:'506L · 6/7 moduli', X:205, Y:105, viti:'2', ix:163.5, iy:80, lx:177, ly:84 },
+  tonda: { nome:'tonda 60', voce:'Tonda Ø 60-65', X:85, Y:85, viti:'2', ix:60, iy:60, lx:60, ly:60, certo:true },
+  d92:   { nome:'92x92', voce:'Derivazione 92 × 92', X:112, Y:112, viti:'4', ix:78, iy:78, lx:87, ly:87 },
+  d118:  { nome:'118x96', voce:'Derivazione 118 × 96', X:138, Y:116, viti:'4', ix:104, iy:82, lx:113, ly:91 },
+  d152:  { nome:'152x98', voce:'Derivazione 152 × 98', X:172, Y:118, viti:'4', ix:138, iy:84, lx:147, ly:93 },
+  d196:  { nome:'196x152', voce:'Derivazione 196 × 152', X:216, Y:172, viti:'4', ix:182, iy:138, lx:191, ly:147 },
+};
+const tonda = p => p.scatola === 'tonda';
+const conViti = p => p.viti !== '0';
 
 const conTesta = p => p.testa !== 'nessuna';
 const conImpronta = p => p.impronta !== 'nessuna';
@@ -375,6 +396,61 @@ export const FAMIGLIE = {
     },
   },
 
+  placca: {
+    nome:'Copriscatola', nota:'placca cieca per scatole elettriche',
+    sezioni: [
+      sez('Scatola a muro', [
+        sel('scatola', 'Tipo', 's503', Object.entries(SCATOLE).map(([k, v]) => [k, v.voce]), { tutto:true,
+          nota:'togli corrente prima di aprire la scatola · usa un filamento autoestinguente (V-0): PLA e PETG comuni bruciano · non sostituisce un coperchio certificato' }),
+      ]),
+      sez('Placca', [
+        num('X', 'Larghezza', 120, 20, 220, .5, { etichetta: p => tonda(p) ? 'Diametro' : 'Larghezza' }),
+        num('Y', 'Altezza', 83, 20, 220, .5, { se: p => !tonda(p) }),
+        num('h', 'Spessore', 3, 1, 15, .1),
+        num('R', 'Raggio degli angoli', 5, 0, 60, .5, { se: p => !tonda(p) }),
+        num('smusso', 'Smusso del bordo', 1, 0, 5, .1),
+        num('cavo', 'Foro per il cavo', 0, 0, 100, .5, { nota:'0 = placca cieca' }),
+      ]),
+      sez('Fissaggio', [
+        sel('viti', 'Viti', '2', [['0', 'Nessuna'], ['2', '2, in orizzontale'], ['4', '4, agli angoli o a croce']]),
+        num('ix', 'Interasse orizzontale', 83.5, 5, 210, .1, { se: conViti, etichetta: p => tonda(p) ? 'Interasse delle viti' : 'Interasse orizzontale', nota:'da centro a centro delle viti sulla scatola' }),
+        num('iy', 'Interasse verticale', 60, 0, 210, .1, { se: p => p.viti === '4' && !tonda(p) }),
+        num('foroD', 'Diametro dei fori', 4, 1.5, 12, .1, { se: conViti }),
+        num('asola', 'Corsa dell\'asola', 3, 0, 20, .5, { se: conViti, nota:'allunga il foro in orizzontale, per aggiustare la posizione · 0 = foro tondo' }),
+        si('svaso', 'Viti a filo (svasatura 90°)', true, { se: conViti }),
+        si('incastro', 'Bordo a incastro sul retro', false),
+        num('lx', 'Vano della scatola, larghezza', 102, 10, 215, .5, { se: p => p.incastro,
+          etichetta: p => tonda(p) ? 'Vano della scatola, diametro' : 'Vano della scatola, larghezza' }),
+        num('ly', 'Vano della scatola, altezza', 68, 10, 215, .5, { se: p => p.incastro && !tonda(p) }),
+        num('lh', 'Profondità del bordo', 8, 1, 40, .5, { se: p => p.incastro }),
+        num('gioco', 'Gioco del bordo per lato', .2, 0, 2, .05, { se: p => p.incastro }),
+        copie,
+      ]),
+    ],
+    auto(p){ const { X, Y, viti, ix, iy, lx, ly } = SCATOLE[p.scatola]; return { X, Y, viti, ix, iy, lx, ly }; },
+    titolo: p => `Copriscatola ${SCATOLE[p.scatola].nome}`,
+    verifica(p, r){
+      const Y = tonda(p) ? p.X : p.Y, s = SCATOLE[p.scatola];
+      if (p.smusso > p.h - .4) r.errori.push('Lo smusso consuma tutto lo spessore.');
+      if (p.cavo > 0) parete(r, (Math.min(p.X, Y) - p.cavo) / 2 - p.smusso, 'fra foro del cavo e bordo');
+      if (conViti(p)){
+        const D = p.svaso ? svasoD(p) : p.foroD, mx = p.ix / 2 + p.asola / 2, my = p.viti === '4' && !tonda(p) ? p.iy / 2 : 0;
+        if (p.viti === '4' && !tonda(p) && p.iy < D) r.errori.push('Interasse verticale troppo piccolo: i fori si toccano.');
+        /* il bordo utile è quello della faccia a vista, già ridotto dallo smusso */
+        parete(r, (tonda(p) ? p.X / 2 - Math.hypot(mx, my) : Math.min(p.X / 2 - mx, Y / 2 - my)) - p.smusso - D / 2, 'fra viti e bordo');
+        parete(r, p.cavo > 0 ? Math.hypot(p.ix / 2 - p.asola / 2, my) - p.cavo / 2 - D / 2 : p.ix - p.asola - D, 'fra i fori');
+        if (!s.certo) r.avvisi.push("L'interasse delle viti per questa scatola è una stima: misuralo sulla tua e correggilo.");
+      }
+      if (p.incastro){
+        const ly = tonda(p) ? p.lx : p.ly;
+        if (p.lx > p.X - 2 || ly > Y - 2) r.errori.push('Il bordo a incastro sporge dalla placca: la placca deve coprire il vano.');
+        if (p.cavo > 0 && p.cavo / 2 > Math.min(p.lx, ly) / 2 - p.gioco - BORDO) r.errori.push('Il foro del cavo taglia il bordo a incastro.');
+        r.avvisi.push('Misura il vano interno della scatola: cambia da una marca all\'altra.');
+      }
+      if (!conViti(p) && !p.incastro) r.avvisi.push('Senza viti né incastro la placca va incollata.');
+    },
+  },
+
   libero: {
     nome:'Pezzo libero', nota:'somma e sottrai solidi',
     sezioni: [],
@@ -463,6 +539,11 @@ export function imposta(stato, chiave, valore){
   const toccate = new Set([chiave]);
   let prima = F.auto?.(p);
   p[chiave] = sanaCampo(campo, valore);
+  /* un'altra scatola è un altro oggetto: le quote della precedente non valgono */
+  if (campo.tutto){
+    for (const [k, v] of Object.entries(F.auto(p))) p[k] = sanaCampo(campiDi(stato.fam).find(f => f.k === k), v);
+    return { ...stato, p };
+  }
   /* l'impronta dipende dalla testa e la chiave dall'impronta: si ripete finché
      non cambia più nulla (due giri bastano, tre è il margine) */
   for (let giro = 0; F.auto && giro < 3; giro++){

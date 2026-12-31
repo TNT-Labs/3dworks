@@ -6,7 +6,7 @@
    spigoli veri della mesh, non una scaletta approssimata.
    Z in alto, pezzo appoggiato a z = 0. Nessun DOM: gira nel Worker e nei test.
    ===================================================================== */
-import { FAMIGLIE, PIATTO, SOLIDI, altezzaTesta, haFori, norma, nuovoStato, profiloFiletto,
+import { BORDO, FAMIGLIE, PIATTO, SOLIDI, altezzaTesta, haFori, norma, nuovoStato, profiloFiletto,
          raggioBombata, svasoD, verifica, titolo, it, sigla } from './catalogo.js';
 
 const TAU = Math.PI * 2;
@@ -310,6 +310,35 @@ export function creaOfficina(wasm){
     return out;
   }
 
+  /* faccia a vista sul piatto: esce liscia, e smusso e svasature si stringono
+     verso l'alto a 45°, senza supporti */
+  function placca(p){
+    const tonda = p.scatola === 'tonda', c = p.smusso, v4 = p.viti === '4';
+    const sagoma = (X, Y, R, h, z) => tonda ? cil(X / 2, h, z) : estrudi(rettangolo(X, Y, R), h, z);
+    let corpo = sagoma(p.X, p.Y, p.R, p.h - c, c);
+    if (c > .01) corpo = K(Manifold.hull([corpo, sagoma(p.X - 2 * c, p.Y - 2 * c, Math.max(0, p.R - c), .001, 0)]));
+    if (p.incastro){
+      const X = p.lx - 2 * p.gioco, Y = p.ly - 2 * p.gioco;
+      corpo = unisci([corpo, meno(sagoma(X, Y, 3, p.lh + .5, p.h - .5),
+        sagoma(X - 2 * BORDO, Y - 2 * BORDO, 3 - BORDO, p.lh + 2, p.h - 1))]);
+    }
+    const fori = p.cavo > 0 ? [cil(p.cavo / 2, p.h + 2, -1)] : [];
+    if (p.viti !== '0'){
+      const r = p.foroD / 2, asola = m => p.asola > .01
+        ? K(Manifold.hull([sposta(m, -p.asola / 2, 0), sposta(m, p.asola / 2, 0)])) : m;
+      const pezzi = [asola(cil(r, p.h + 2, -1))];
+      if (p.svaso){ const R = svasoD(p) / 2; pezzi.push(asola(cil(R + 1, R - r + 1, -1, r))); }
+      /* il bordo a incastro lascia posto alle torrette delle viti */
+      if (p.incastro) pezzi.push(asola(cil(r + 3.5, p.lh + 1, p.h)));
+      const u = unisci(pezzi);
+      const x = p.ix / 2, y = p.iy / 2;
+      /* su una placca tonda le quattro viti stanno a croce, tutte sullo stesso cerchio */
+      const posti = !v4 ? [[x, 0], [-x, 0]] : tonda ? [[x, 0], [-x, 0], [0, x], [0, -x]] : [[x, y], [-x, y], [x, -y], [-x, -y]];
+      for (const [a, b] of posti) fori.push(sposta(u, a, b));
+    }
+    return fori.length ? meno(corpo, ...fori) : corpo;
+  }
+
   function solido(s, filettoLiscio){
     const c = s.c ?? s.a;
     let m, h = c;
@@ -385,6 +414,7 @@ export function creaOfficina(wasm){
       case 'staffa': return uno(staffa(p));
       case 'ingranaggio': return uno(ingranaggio(p));
       case 'scatola': return scatola(p);
+      case 'placca': return uno(placca(p));
       case 'libero': return uno(libero(solidi));
     }
     throw new Error('famiglia sconosciuta: ' + fam);

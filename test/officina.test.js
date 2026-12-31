@@ -169,6 +169,27 @@ test('larghezza, altezza e filetto del dado si decidono uno per uno', () => {
   vicino(v.parti[1].Y, 30, .02, 'dado abbinato'); vicino(v.parti[1].Z, 3, 1e-3);
 });
 
+test('i copriscatola hanno placca e interassi della scatola scelta', () => {
+  for (const [scatola, q] of Object.entries(C.SCATOLE)) for (const extra of [{}, { incastro:true }, { viti:'0', incastro:true, cavo:20 }, { viti:'4' }]){
+    const s = con('placca', { scatola, ...extra });
+    const r = costruisci(s, { taglio:true });
+    vicino(r.parti[0].X, q.X, .02, scatola); vicino(r.parti[0].Y, q.Y, .02, scatola);
+    vicino(r.parti[0].Z, s.p.incastro ? 11 : 3, 1e-3, scatola);
+    assert.deepEqual(C.decodifica(C.codifica(s)), s);
+    assert.equal(r.avvisi.some(a => /stima/.test(a)), !q.certo && s.p.viti !== '0', scatola);
+  }
+  assert.deepEqual(['s503', 's504', 'tonda'].map(k => C.SCATOLE[k].ix), [83.5, 108.5, 60]);
+  /* i fori stanno davvero all'interasse: sul retro ogni foro è tondo e centrato lì */
+  const { pos } = costruisci(con('placca', { asola:0, svaso:false })).parti[0];
+  const xs = []; for (let i = 0; i < pos.length; i += 3) if (pos[i] > 30 && Math.hypot(pos[i] - 41.75, pos[i+1]) < 2.01) xs.push(pos[i]);
+  vicino((Math.min(...xs) + Math.max(...xs)) / 2, 41.75, .01, 'mezzo interasse');
+  vicino(Math.max(...xs) - Math.min(...xs), 4, .01, 'diametro');
+  /* cambiare scatola riparte dalle sue quote, non da quelle scritte per l'altra */
+  assert.equal(C.imposta(con('placca', { X:130 }), 'scatola', 's504').p.X, 145);
+  assert.match(C.verifica(con('placca', { X:90 })).errori.join(), /viti e bordo/);
+  assert.match(C.verifica(con('placca', { incastro:true, lx:125 })).errori.join(), /sporge/);
+});
+
 test('le misure in pollici UNC e UNF hanno quote americane, non metriche arrotondate', () => {
   const quarto = C.impostaMisura(con('vite', { conDado:true, conRondella:true, L:25.4 }), 6.35, 1.27);
   assert.deepEqual([quarto.p.passo, quarto.p.testaD, quarto.p.testaH], [1.27, 11.11, 3.97]);
