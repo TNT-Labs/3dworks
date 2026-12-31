@@ -21,6 +21,8 @@ select.campo option,select.campo optgroup{background:var(--panel2);color:var(--i
 .ctl--riga select{width:172px}
 .ctl--riga input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc);cursor:pointer;flex:0 0 auto}
 
+.ctl--riga:has(.fine){flex-wrap:wrap}
+.ctl--riga .fine{flex:1 0 100%}
 .ctl--misura{flex-wrap:wrap}
 .ctl--misura .mini{flex:1 0 100%;margin:0}
 
