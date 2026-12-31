@@ -3,7 +3,7 @@
    Riprende gli stili della V3 single-file; ciò che è condiviso con le
    altre pagine (bottoni, righe di misura, toast) vive in base.css.
    ===================================================================== */
-@import url('/css/viewer.css');
+@import url('./viewer.css');
 
 .studio-body{overflow:hidden;display:flex;flex-direction:column;height:100%}
 #shell{flex:1;display:flex;flex-direction:column;min-height:0}

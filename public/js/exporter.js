@@ -1,6 +1,6 @@
 /* =====================================================================
    EXPORTER · i lavori pesanti (STL, 3MF, ricerca inversa) nel Web Worker.
-   Il Worker carica /js/vcore.js, lo stesso file dell'anteprima: una sola
+   Il Worker carica vcore.js, lo stesso file dell'anteprima: una sola
    fonte di verità per la geometria, nessun rischio che l'STL scaricato sia
    diverso da quello che si è visto sullo schermo.
    Se il Worker non è disponibile si ripiega sul calcolo in pagina.
@@ -12,7 +12,7 @@ const jobs = new Map();
 function getWorker(){
   if (worker || broken) return worker;
   try{
-    worker = new Worker('/js/vcore.js');
+    worker = new Worker(new URL('./vcore.js', import.meta.url));
     worker.onmessage = e => {
       const job = jobs.get(e.data.id);
       if (job){ jobs.delete(e.data.id); job.resolve(e.data); }

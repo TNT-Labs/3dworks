@@ -2,7 +2,7 @@
    VCORE · geometria pura, senza DOM né Three.js.
    Unica fonte di verità per la forma: lo stesso file viene caricato
      (1) dalla pagina come <script> classico, che espone window.VCore;
-     (2) dal Web Worker dell'export, come `new Worker('/js/vcore.js')`.
+     (2) dal Web Worker dell'export, come Worker classico.
    Nella V3 single-file il Worker nasceva da un Blob col testo dello
    script: ora è un file vero, quindi la CSP non ha bisogno di deroghe
    e il browser lo mette in cache una volta sola.

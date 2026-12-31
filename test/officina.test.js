@@ -327,5 +327,24 @@ test('un aggiornamento di js e css si vede subito, senza riscaricare ciò che no
       assert.equal((await fetch(base + p, { headers:{ 'if-none-match':etag, 'cache-control':'max-age=0' } })).status, 304, p);
     }
     assert.match((await fetch(base + '/vendor/manifold/manifold.js')).headers.get('cache-control'), /immutable/);
+    /* le pagine chiedono i file sotto l'impronta della versione */
+    const { config } = await import('../server/lib/config.js');
+    const cc = async p => { const r = await fetch(base + p); assert.equal(r.status, 200, p);
+      assert.deepEqual(r.headers.getSetCookie(), [], p); return r.headers.get('cache-control'); };
+    for (const p of ['/', '/officina', '/officina.html', '/studio.html', '/p/VRT-00000', '/non-esiste']){
+      const h = await (await fetch(base + p, { headers:{ accept:'text/html' } })).text();
+      assert.match(h, /"\/v\/[0-9a-f]{12}\/css\/base\.css"/, p);
+      assert.doesNotMatch(h, /"\/(js|css)\//, p);
+    }
+    const v = (await (await fetch(base + '/officina')).text()).match(/\/v\/[0-9a-f]{12}/)[0];
+    assert.equal(await cc(v + '/js/officina/worker.js'), config.isProd ? 'public, max-age=31536000, immutable' : 'public, no-cache');
+    assert.match((await fetch(base + v + '/js/officina/worker.js')).headers.get('content-security-policy'), /wasm-unsafe-eval/);
+    assert.equal(await cc('/v/000000000000/js/officina.js'), 'no-store', "l'impronta di un'altra versione non si conserva");
+    assert.equal((await fetch(base + v + '/officina.html')).status, 404);
+    assert.equal((await fetch(base + v + '/js/../../../package.json')).status, 404);
+    /* un indirizzo assoluto in un modulo salterebbe l'impronta */
+    const { readdirSync, readFileSync } = await import('node:fs');
+    for (const d of ['js', 'css']) for (const f of readdirSync('public/' + d, { recursive:true }).filter(f => /\.(js|css)$/.test(f)))
+      assert.doesNotMatch(readFileSync(`public/${d}/${f}`, 'utf8'), /['"`]\/(js|css)\//, f);
   } finally { server.close(); }
 });
