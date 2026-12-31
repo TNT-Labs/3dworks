@@ -322,25 +322,31 @@ test('il pezzo libero si compone nella pagina e il link lo riapre uguale', async
   assert.equal(await page.inputValue('#s3_a'), '90');
 });
 
-test("un file del motore rimasto in cache da una versione vecchia non blocca l'Officina", async () => {
-  /* la prima risposta è un modulo che non combacia, cacheabile per un'ora:
-     è ciò che resta nel browser dopo un aggiornamento */
+test('file di una versione precedente rimasti in cache non si mescolano con quella nuova', async () => {
+  /* tutti gli indirizzi senza impronta, e quelli di un'altra versione, restano
+     vecchi per un'ora: è ciò che succede nel browser dopo un aggiornamento */
   const app = createApp();
-  let vecchi = 0;
+  let impronta, vecchi = 0;
   const s = createServer((req, res) => {
-    if (req.url === '/js/officina/geometria.js' && !vecchi++){
+    if (/\/(js|css)\//.test(req.url) && !req.url.startsWith(`/v/${impronta}/`)){
+      vecchi++;
       res.writeHead(200, { 'Content-Type':'text/javascript', 'Cache-Control':'public, max-age=3600' });
-      return res.end("import { nonEsistePiu } from './catalogo.js'; export const creaOfficina = nonEsistePiu;");
+      return res.end("throw new Error('file di una versione vecchia');");
     }
     app(req, res);
   }).listen(0);
   await new Promise(r => s.once('listening', r));
-  const p = await browser.newPage();
+  const base = `http://127.0.0.1:${s.address().port}`, p = await browser.newPage(), errori = [];
+  p.on('pageerror', e => errori.push(e.message));
   try{
-    await p.goto(`http://127.0.0.1:${s.address().port}/officina.html`);
-    await p.waitForFunction(() => /Vite M8|non è partito/.test(document.getElementById('capTxt').textContent), null, { timeout: SLOW });
-    assert.match(await p.textContent('#capTxt'), /Vite M8/);
-    assert.ok(vecchi >= 2, 'il file vecchio è stato riscaricato');
+    impronta = (await (await fetch(base + '/officina')).text()).match(/\/v\/([0-9a-f]+)\/js/)[1];
+    await p.goto(`${base}/officina.html#o=1&f=placca`);
+    await p.waitForFunction(() => /Copriscatola 503 ·|sconosciuta|non è partito/.test(document.getElementById('capTxt').textContent), null, { timeout: SLOW });
+    assert.match(await p.textContent('#capTxt'), /Copriscatola 503 ·/);
+    for (const via of ['/', '/vortice', '/accedi.html', '/p/VRT-00000', '/privacy.html'])
+      await p.goto(base + via, { waitUntil:'networkidle' });
+    assert.equal(vecchi, 0, 'nessun file chiesto fuori dalla versione della pagina');
+    assert.deepEqual(errori, []);
   } finally { await p.close(); s.close(); s.closeAllConnections(); }
 });
 

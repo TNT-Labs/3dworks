@@ -28,43 +28,25 @@ const crea = (tag, attr = {}, ...figli) => {
 
 /* ================= Worker ================= */
 const GUASTO = 'Il motore geometrico non è partito: ricarica la pagina o aggiorna il browser.';
-/* tutto ciò che il Worker carica: Ctrl+F5 aggiorna i file della pagina ma non
-   questi, e un modulo rimasto in cache da una versione precedente non combacia
-   più con gli altri e impedisce l'avvio */
-const FILE_MOTORE = ['/js/officina/worker.js', '/js/officina/geometria.js', '/js/officina/ricetta.js',
-  '/js/officina/catalogo.js', '/js/vcore.js', '/vendor/manifold/manifold.js', '/vendor/manifold/manifold.wasm'];
-const attese = new Map();                                 // id → { ok, lavoro }
-let worker, seq = 0, riparato = false, spento = false;
-
-function avviaMotore(){
-  const w = worker = new Worker('/js/officina/worker.js', { type:'module' });
-  w.onmessage = ({ data }) => { attese.get(data.id)?.ok(data); attese.delete(data.id); };
-  w.onerror = async e => {
-    e.preventDefault?.();
-    if (w !== worker) return;
-    w.terminate();
-    worker = null;
-    if (!riparato){
-      riparato = true;
-      /* 'reload' salta la cache del browser e ci riscrive la copia nuova */
-      await Promise.allSettled(FILE_MOTORE.map(async f => (await fetch(f, { cache:'reload' })).arrayBuffer()));
-      avviaMotore();
-      for (const [id, { lavoro }] of attese) worker.postMessage({ id, ...lavoro });
-      return;
-    }
-    spento = true;
-    for (const [id, { ok }] of attese) ok({ id, ...SPENTO });
-    attese.clear();
-  };
-}
 const SPENTO = { ok:false, guasto:true, avvisi:[], errori:[GUASTO] };
-avviaMotore();
+const attese = new Map();                                 // id → risposta
+let seq = 0, spento = false;
+/* indirizzo relativo a questo file: pagina e motore sono sempre della stessa
+   versione (vedi improntaAsset in server/app.js) */
+const worker = new Worker(new URL('./officina/worker.js', import.meta.url), { type:'module' });
+worker.onmessage = ({ data }) => { attese.get(data.id)?.(data); attese.delete(data.id); };
+worker.onerror = e => {
+  e.preventDefault?.();
+  spento = true;
+  for (const [id, ok] of attese) ok({ id, ...SPENTO });
+  attese.clear();
+};
 
 const chiedi = lavoro => new Promise(ok => {
   if (spento){ ok(SPENTO); return; }
   const id = ++seq;
-  attese.set(id, { ok, lavoro });
-  worker?.postMessage({ id, ...lavoro });
+  attese.set(id, ok);
+  worker.postMessage({ id, ...lavoro });
 });
 
 /* ================= stato ================= */

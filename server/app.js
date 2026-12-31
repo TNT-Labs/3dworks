@@ -2,7 +2,8 @@
    leggibili (/p/VRT-7K3QX). Esportata separata dall'avvio così i test la
    possono montare senza aprire una porta. */
 import express from 'express';
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { config, ROOT } from './lib/config.js';
 import { attachSession, requireCsrf } from './lib/http.js';
@@ -30,7 +31,25 @@ export function assertAssets(){
     throw new Error('Three.js non vendorizzato: esegui `npm install` (o `node scripts/vendor-three.js`).');
 }
 
+/** Impronta di tutti i js e css del sito: cambia se ne cambia anche uno solo. */
+function improntaAsset(){
+  const h = createHash('sha256');
+  for (const dir of ['js', 'css'])
+    for (const f of readdirSync(join(PUBLIC_DIR, dir), { recursive: true }).sort())
+      if (/\.(js|css)$/.test(f)) h.update(`${dir}/${f}\0`).update(readFileSync(join(PUBLIC_DIR, dir, f)));
+  return h.digest('hex').slice(0, 12);
+}
+
 export function createApp(){
+  /* Le pagine chiedono js e css sotto /v/<impronta>/: gli import fra moduli e i
+     Worker sono relativi, quindi ereditano il prefisso. Ogni versione ha i suoi
+     indirizzi, e nessuna cache — browser o Cloudflare, qualunque durata applichi —
+     può mescolare file di versioni diverse. */
+  const impronta = improntaAsset();
+  const pagina = nome => readFileSync(join(PUBLIC_DIR, nome + '.html'), 'utf8')
+    .replace(/((?:src|href)=")\/(?=(?:js|css)\/)/g, `$1/v/${impronta}/`);
+  const inviaPagina = (res, nome) => res.set('Cache-Control', 'no-cache').type('html').send(pagina(nome));
+
   const app = express();
   app.disable('x-powered-by');
   /* il valore va passato com'è: con due proxy davanti, `1` farebbe leggere
@@ -110,15 +129,17 @@ export function createApp(){
     if (!normCode(req.params.code)) return res.redirect('/vortice?codice=nonvalido');
     /* la pagina è un guscio identico per ogni codice, ma rivalidarla a ogni
        visita evita che una CDN serva una versione vecchia dopo un aggiornamento */
-    res.set('Cache-Control', 'no-cache');
-    res.sendFile(join(PUBLIC_DIR, 'prodotto.html'));
+    inviaPagina(res, 'prodotto');
   });
 
-  app.use(express.static(PUBLIC_DIR, {
-    extensions: ['html'],
+  app.get(/^\/([a-z0-9-]*)(?:\.html)?$/, (req, res, next) => {
+    const nome = req.params[0] || 'index';
+    if (!existsSync(join(PUBLIC_DIR, nome + '.html'))) return next();
+    inviaPagina(res, nome);
+  });
+
+  const statici = express.static(PUBLIC_DIR, {
     setHeaders(res, filePath){
-      /* le pagine si rivalidano sempre: un aggiornamento deve arrivare subito */
-      if (filePath.endsWith('.html')) return res.set('Cache-Control', 'no-cache');
       /* Three.js vendorizzato è immutabile: cambia solo cambiando versione */
       if (filePath.includes(`${sep}vendor${sep}`))
         return res.set('Cache-Control', 'public, max-age=31536000, immutable');
@@ -129,18 +150,28 @@ export function createApp(){
       if (filePath === OFFICINA_WORKER)
         res.set('Content-Security-Policy',
           "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
-      /* js e css si rivalidano a ogni visita, come le pagine: con un'ora di
-         cache un aggiornamento restava invisibile dietro Cloudflare (Ctrl+F5
-         non ne svuota il bordo) e moduli di versioni diverse potevano
-         mescolarsi. Con l'ETag un file non cambiato costa un 304 vuoto; il
-         peso vero, Three.js e i caratteri, resta immutabile qui sopra. */
+      /* Con l'impronta giusta il contenuto non può cambiare. In sviluppo sì,
+         perché i file si modificano a server acceso: lì si rivalida. */
+      if (res.locals.versione === impronta && config.isProd)
+        return res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      /* impronta di un'altra versione (una pagina rimasta aperta): si risponde
+         con il file attuale, ma nessuno deve conservarlo sotto quel nome */
+      if (res.locals.versione && res.locals.versione !== impronta)
+        return res.set('Cache-Control', 'no-store');
+      /* senza impronta: indirizzi vecchi o digitati a mano */
       if (/\.(js|css)$/.test(filePath)) return res.set('Cache-Control', 'public, no-cache');
       res.set('Cache-Control', 'public, max-age=3600, must-revalidate');
     },
-  }));
+  });
+  app.use('/v/:versione', (req, res, next) => {
+    if (!/^\/(js|css)\//.test(req.url)) return next();
+    res.locals.versione = req.params.versione;
+    statici(req, res, next);
+  });
+  app.use(statici);
 
   app.use((req, res) => {
-    if (req.accepts('html')) return res.status(404).sendFile(join(PUBLIC_DIR, '404.html'));
+    if (req.accepts('html')) return inviaPagina(res.status(404), '404');
     res.status(404).type('txt').send('Non trovato');
   });
 
