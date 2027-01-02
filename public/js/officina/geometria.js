@@ -7,7 +7,7 @@
    Z in alto, pezzo appoggiato a z = 0. Nessun DOM: gira nel Worker e nei test.
    ===================================================================== */
 import { BORDO, FAMIGLIE, PIATTO, SOLIDI, altezzaTesta, haFori, norma, nuovoStato, profiloFiletto,
-         raggioBombata, foriCavo, sulBordo, svasoD, verifica, vitiPlacca, titolo, it, sigla } from './catalogo.js';
+         raggioBombata, foriCavo, sulBordo, svasoD, tonda, verifica, vitiPlacca, titolo, it, sigla } from './catalogo.js';
 
 const TAU = Math.PI * 2;
 const MARGINE = 5, SPAZIO = 6;
@@ -313,8 +313,8 @@ export function creaOfficina(wasm){
   /* faccia a vista sul piatto: esce liscia, e smusso e svasature si stringono
      verso l'alto a 45°, senza supporti */
   function placca(p){
-    const tonda = p.scatola === 'tonda', c = p.smusso;
-    const sagoma = (X, Y, R, h, z) => tonda ? cil(X / 2, h, z) : estrudi(rettangolo(X, Y, R), h, z);
+    const tondo = tonda(p), c = p.smusso;
+    const sagoma = (X, Y, R, h, z) => tondo ? cil(X / 2, h, z) : estrudi(rettangolo(X, Y, R), h, z);
     let corpo = sagoma(p.X, p.Y, p.R, p.h - c, c);
     if (c > .01) corpo = K(Manifold.hull([corpo, sagoma(p.X - 2 * c, p.Y - 2 * c, Math.max(0, p.R - c), .001, 0)]));
     if (p.incastro){

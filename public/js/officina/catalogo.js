@@ -146,21 +146,33 @@ const copie = num('copie', 'Copie sul piatto', 1, 1, 20, 1, { u:'' });
 
 /* ================= scatole elettriche da muro =================
    Placca · interassi delle viti · luce interna indicativa per il bordo a
-   incastro. `certo`: interasse riportato da più rivenditori e produttori
-   (503: 83,5 · 504: 108,5 · tonda: 60). Per le altre le quote pubblicate
-   riguardano la scatola, non le viti: sono un punto di partenza e la pagina
-   chiede di misurare. La 294 × 152 non c'è: il coperchio supera il piatto. */
+   incastro. `certo`: interasse letto in un catalogo. Fonti: BTicino BT00261
+   (502E 60 · 503E 83,5 · 504E 108,5 · 506E 83,5 × 46 · 506L 100 × 60),
+   coperchi Arnocanali (503C, 504C, 506C), AVE (2506: 100 × 57,5), placche
+   inglesi 60,3 e 120,6. Per le cassette di derivazione i cataloghi danno la
+   scatola e a volte il coperchio (PT1 115 × 115, PT2-PT3 142 × 122), mai le
+   viti: l'interasse è una stima e la pagina chiede di misurare.
+   PT7, PT8 e PT9 (294, 392 e 480 mm) non ci sono: superano il piatto. */
+const DA_FRUTTO = 'Interruttori e prese', DERIVAZIONE = 'Cassette di derivazione', ALTRE = 'Altre';
 export const SCATOLE = {
-  s503:  { nome:'503', voce:'503 · 3 moduli', X:120, Y:83, viti:'2', ix:83.5, iy:60, lx:102, ly:68, certo:true },
-  s504:  { nome:'504', voce:'504 · 4 moduli', X:145, Y:83, viti:'2', ix:108.5, iy:60, lx:116, ly:68, certo:true },
-  s506:  { nome:'506L', voce:'506L · 6/7 moduli', X:205, Y:105, viti:'2', ix:163.5, iy:80, lx:177, ly:84 },
-  tonda: { nome:'tonda 60', voce:'Tonda Ø 60-65', X:85, Y:85, viti:'2', ix:60, iy:60, lx:60, ly:60, certo:true },
-  d92:   { nome:'92x92', voce:'Derivazione 92 × 92', X:112, Y:112, viti:'4', ix:78, iy:78, lx:87, ly:87 },
-  d118:  { nome:'118x96', voce:'Derivazione 118 × 96', X:138, Y:116, viti:'4', ix:104, iy:82, lx:113, ly:91 },
-  d152:  { nome:'152x98', voce:'Derivazione 152 × 98', X:172, Y:118, viti:'4', ix:138, iy:84, lx:147, ly:93 },
-  d196:  { nome:'196x152', voce:'Derivazione 196 × 152', X:216, Y:172, viti:'4', ix:182, iy:138, lx:191, ly:147 },
+  s502:  { gruppo:DA_FRUTTO, nome:'502', voce:'502 · 2 moduli', X:86, Y:86, viti:'2', ix:60, iy:60, lx:65, ly:65, certo:true },
+  s503:  { gruppo:DA_FRUTTO, nome:'503', voce:'503 · 3 moduli', X:120, Y:83, viti:'2', ix:83.5, iy:60, lx:102, ly:68, certo:true },
+  s504:  { gruppo:DA_FRUTTO, nome:'504', voce:'504 · 4 moduli', X:145, Y:83, viti:'2', ix:108.5, iy:60, lx:116, ly:68, certo:true },
+  s506e: { gruppo:DA_FRUTTO, nome:'506E', voce:'506E · 3+3 moduli, su due file', X:120, Y:133, viti:'4', ix:83.5, iy:46, lx:102, ly:114, certo:true },
+  s506:  { gruppo:DA_FRUTTO, nome:'506L', voce:'506L · 6/7 moduli in linea', X:210, Y:105, viti:'4', ix:100, iy:60, lx:177, ly:84, certo:true,
+           nota:'Viti della 506L: 100 × 60 mm sulle BTicino, 100 × 57,5 sulle AVE. Controlla la tua prima di stampare.' },
+  tonda: { gruppo:DERIVAZIONE, tondo:true, nome:'tonda 60', voce:'Tonda Ø 60-65', X:85, Y:85, viti:'2', ix:60, iy:60, lx:60, ly:60, certo:true },
+  tonda80:{ gruppo:DERIVAZIONE, tondo:true, nome:'tonda 80', voce:'Tonda Ø 80', X:100, Y:100, viti:'2', ix:70, iy:70, lx:75, ly:75 },
+  d92:   { gruppo:DERIVAZIONE, nome:'92x92', voce:'PT1 · 92 × 92', X:115, Y:115, viti:'4', ix:78, iy:78, lx:87, ly:87 },
+  d118:  { gruppo:DERIVAZIONE, nome:'118x96', voce:'PT2, PT3 · 118 × 96', X:142, Y:122, viti:'4', ix:104, iy:82, lx:113, ly:91 },
+  d152:  { gruppo:DERIVAZIONE, nome:'152x98', voce:'PT4 · 152 × 98', X:176, Y:122, viti:'4', ix:138, iy:84, lx:147, ly:93 },
+  d160:  { gruppo:DERIVAZIONE, nome:'160x130', voce:'PT5 · 160 × 130', X:184, Y:154, viti:'4', ix:146, iy:116, lx:155, ly:125 },
+  d196:  { gruppo:DERIVAZIONE, nome:'196x152', voce:'PT6 · 196 × 152', X:216, Y:172, viti:'4', ix:182, iy:138, lx:191, ly:147 },
+  uk1:   { gruppo:ALTRE, nome:'inglese singola', voce:'Inglese singola · 86 × 86', X:86, Y:86, viti:'2', ix:60.3, iy:60.3, lx:70, ly:70, certo:true },
+  uk2:   { gruppo:ALTRE, nome:'inglese doppia', voce:'Inglese doppia · 146 × 86', X:146, Y:86, viti:'2', ix:120.6, iy:60.3, lx:130, ly:70, certo:true },
+  libera:{ gruppo:ALTRE, nome:'', voce:'Su misura: scrivi le tue quote', X:100, Y:100, viti:'2', ix:60, iy:60, lx:75, ly:75, certo:true },
 };
-const tonda = p => p.scatola === 'tonda';
+export const tonda = p => !!SCATOLE[p.scatola].tondo;
 const conViti = p => p.viti !== '0';
 
 /** Centri delle viti della placca. */
@@ -522,7 +534,7 @@ export const FAMIGLIE = {
     nome:'Copriscatola', nota:'placca cieca per scatole elettriche',
     sezioni: [
       sez('Scatola a muro', [
-        sel('scatola', 'Tipo', 's503', Object.entries(SCATOLE).map(([k, v]) => [k, v.voce]), { tutto:true,
+        sel('scatola', 'Tipo', 's503', Object.entries(SCATOLE).map(([k, v]) => [k, v.voce, v.gruppo]), { tutto:true,
           nota:'togli corrente prima di aprire la scatola · usa un filamento autoestinguente (V-0): PLA e PETG comuni bruciano · non sostituisce un coperchio certificato' }),
       ]),
       sez('Placca', [
@@ -558,8 +570,12 @@ export const FAMIGLIE = {
     auto(p){ const { X, Y, viti, ix, iy, lx, ly } = SCATOLE[p.scatola]; return { X, Y, viti, ix, iy, lx, ly, ...disponiCavi(p) }; },
     segui: seguiBordo,
     /* i link di prima avevano un solo foro, al centro */
-    vecchio(q, p){ if (!q.has('nCavi') && +q.get('cavo') > 0){ p.nCavi = 1; p.c1d = sanaNum({ min:1, max:150, def:10 }, q.get('cavo')); } },
-    titolo: p => `Copriscatola ${SCATOLE[p.scatola].nome}`,
+    vecchio(q, p){
+      /* la 506L nasceva con due viti a 163,5 mm, che non esistono */
+      if (p.scatola === 's506' && p.viti === '2' && p.ix === 163.5) Object.assign(p, { viti:'4', ix:100, iy:60 });
+      if (!q.has('nCavi') && +q.get('cavo') > 0){ p.nCavi = 1; p.c1d = sanaNum({ min:1, max:150, def:10 }, q.get('cavo')); }
+    },
+    titolo: p => `Copriscatola ${SCATOLE[p.scatola].nome || `${it(p.X)} × ${it(p.Y)}`}`,
     verifica(p, r){
       const Y = tonda(p) ? p.X : p.Y, s = SCATOLE[p.scatola];
       if (p.smusso > p.h - .4) r.errori.push('Lo smusso consuma tutto lo spessore.');
@@ -571,6 +587,7 @@ export const FAMIGLIE = {
         parete(r, (tonda(p) ? p.X / 2 - Math.hypot(mx, my) : Math.min(p.X / 2 - mx, Y / 2 - my)) - p.smusso - D / 2, 'fra viti e bordo');
         parete(r, p.ix - p.asola - D, 'fra le viti');
         if (!s.certo) r.avvisi.push("L'interasse delle viti per questa scatola è una stima: misuralo sulla tua e correggilo.");
+        if (s.nota) r.avvisi.push(s.nota);
       }
       if (p.incastro){
         const ly = tonda(p) ? p.lx : p.ly;

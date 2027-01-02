@@ -4,7 +4,7 @@
    qui. Tutta la geometria sta nel Worker; niente viene spedito al server.
    ===================================================================== */
 import { CAVI_MAX, FAMIGLIE, FAMIGLIA_KEYS, MISURE, OPERAZIONI, POLLICI, POSA, SOLIDI, SOLIDI_MAX, alBordo, altezzaTesta, codifica, decodifica, distanzaBordo, foriCavo, frazione, fuoriNorma,
-         imposta, impostaMisura, it, materiale, nomeFile, nuovoSolido, nuovoStato, profiloFiletto, ripristina, sanaSolido, sulBordo, titolo, vitiPlacca } from './officina/catalogo.js';
+         imposta, impostaMisura, it, materiale, nomeFile, nuovoSolido, nuovoStato, profiloFiletto, ripristina, sanaSolido, sulBordo, titolo, tonda, vitiPlacca } from './officina/catalogo.js';
 import { ScenaPezzi } from './officina/scena.js';
 import { saveBlob } from './exporter.js';
 import { fmtBytes } from './format.js';
@@ -125,7 +125,13 @@ function pulsante(){
 let campi = [];                                           // [{aggiorna()}] del modulo corrente
 
 function selettore(id, opzioni, onChange){
-  const s = crea('select', { id, class:'campo' }, ...opzioni.map(([v, t]) => crea('option', { value:v }, t)));
+  /* la terza voce, se c'è, è il gruppo: le opzioni di un gruppo sono già vicine */
+  const s = crea('select', { id, class:'campo' });
+  let gruppo = s;
+  for (const [v, t, g] of opzioni){
+    if (g && gruppo.label !== g) s.append(gruppo = crea('optgroup', { label:g }));
+    gruppo.append(crea('option', { value:v }, t));
+  }
   s.addEventListener('change', () => onChange(s.value));
   return s;
 }
@@ -244,7 +250,7 @@ function campoFori(lista){
     });
     g.addEventListener('pointermove', e => {
       if (!presa) return;
-      const [x, y] = punto(e), { p } = stato, X = p.X / 2, Y = (p.scatola === 'tonda' ? p.X : p.Y) / 2;
+      const [x, y] = punto(e), { p } = stato, X = p.X / 2, Y = (tonda(p) ? p.X : p.Y) / 2;
       const mezzo = (v, l) => Math.round(Math.max(-l, Math.min(l, v)) * 2) / 2;
       let q = { x:mezzo(x + presa[0], X), y:mezzo(y + presa[1], Y) };
       /* appena il foro taglierebbe il bordo ci si aggancia, e diventa un mezzo foro */
@@ -265,10 +271,10 @@ function campoFori(lista){
     crea('p', { class:'fine mb-12' }, 'vista dal davanti, come sul muro: trascina i fori o scrivi le quote in mm dal centro (X a destra, Y in alto) · portato fino al bordo, il foro diventa un semicerchio sul lato · nell\'anteprima 3D la placca è a faccia in giù, come si stampa, e appare specchiata'),
     ...righe, ridisponi);
   return { el, aggiorna(){
-    const { p } = stato, tonda = p.scatola === 'tonda', X = p.X, Y = tonda ? p.X : p.Y, attivi = foriCavo(p);
+    const { p } = stato, tondo = tonda(p), X = p.X, Y = tondo ? p.X : p.Y, attivi = foriCavo(p);
     el.hidden = !attivi.length;
     set(svg, { viewBox:`${-X / 2 - 2} ${-Y / 2 - 2} ${X + 4} ${Y + 4}` });
-    const rx = tonda ? X / 2 : Math.min(p.R, X / 2, Y / 2);
+    const rx = tondo ? X / 2 : Math.min(p.R, X / 2, Y / 2);
     set(sagoma, { x:-X / 2, y:-Y / 2, width:X, height:Y, rx });
     set(dentro, { x:-X / 2 - 1, y:-Y / 2 - 1, width:X + 2, height:Y + 2, rx:rx + 1 });
     viti.replaceChildren(...vitiPlacca(p).map(([x, y]) => S('rect', { class:'pianta-vite',

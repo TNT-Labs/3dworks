@@ -198,6 +198,11 @@ test('i copriscatola hanno placca e interassi della scatola scelta', () => {
     assert.equal(r.avvisi.some(a => /stima/.test(a)), !q.certo && s.p.viti !== '0', scatola);
   }
   assert.deepEqual(['s503', 's504', 'tonda'].map(k => C.SCATOLE[k].ix), [83.5, 108.5, 60]);
+  assert.deepEqual(C.vitiPlacca(con('placca', { scatola:'s506' }).p)[0], [50, 30]);
+  /* un link salvato con le viti sbagliate della 506L si corregge da solo */
+  const v = C.decodifica('o=1&f=placca&scatola=s506&X=205&Y=105&viti=2&ix=163.5&iy=80').p;
+  assert.deepEqual([v.viti, v.ix, v.iy, v.X], ['4', 100, 60, 205]);
+  assert.equal(C.titolo(con('placca', { scatola:'libera', X:90, Y:70 })), 'Copriscatola 90 × 70');
   /* i fori stanno davvero all'interasse: sul retro ogni foro è tondo e centrato lì */
   const { pos } = costruisci(con('placca', { asola:0, svaso:false })).parti[0];
   const xs = []; for (let i = 0; i < pos.length; i += 3) if (pos[i] > 30 && Math.hypot(pos[i] - 41.75, pos[i+1]) < 2.01) xs.push(pos[i]);
@@ -245,7 +250,7 @@ test('un foro con il centro sul bordo diventa un semicerchio sul lato', () => {
     assert.ok(C.sulBordo(s.p, C.foriCavo(s.p)[0]), `${scatola} ${b.x} ${b.y}`);
     const r = costruisci(s), tolto = costruisci(s0).volume - r.volume;
     /* su un bordo curvo il ritaglio è un po' meno di mezzo cerchio */
-    if (!incastro && !b.tondo && scatola !== 'tonda') vicino(tolto, mezzo, 2, scatola);
+    if (!incastro && !b.tondo && !C.SCATOLE[scatola].tondo) vicino(tolto, mezzo, 2, scatola);
     assert.ok(tolto > mezzo * .4, scatola);
     assert.deepEqual(C.decodifica(C.codifica(s)), s);
   }
