@@ -146,22 +146,128 @@ const copie = num('copie', 'Copie sul piatto', 1, 1, 20, 1, { u:'' });
 
 /* ================= scatole elettriche da muro =================
    Placca · interassi delle viti · luce interna indicativa per il bordo a
-   incastro. `certo`: interasse riportato da più rivenditori e produttori
-   (503: 83,5 · 504: 108,5 · tonda: 60). Per le altre le quote pubblicate
-   riguardano la scatola, non le viti: sono un punto di partenza e la pagina
-   chiede di misurare. La 294 × 152 non c'è: il coperchio supera il piatto. */
+   incastro. `certo`: interasse letto in un catalogo. Fonti: BTicino BT00261
+   (502E 60 · 503E 83,5 · 504E 108,5 · 506E 83,5 × 46 · 506L 100 × 60),
+   coperchi Arnocanali (503C, 504C, 506C), AVE (2506: 100 × 57,5), placche
+   inglesi 60,3 e 120,6. Per le cassette di derivazione i cataloghi danno la
+   scatola e a volte il coperchio (PT1 115 × 115, PT2-PT3 142 × 122), mai le
+   viti: l'interasse è una stima e la pagina chiede di misurare.
+   PT7, PT8 e PT9 (294, 392 e 480 mm) non ci sono: superano il piatto. */
+const DA_FRUTTO = 'Interruttori e prese', DERIVAZIONE = 'Cassette di derivazione', ALTRE = 'Altre';
 export const SCATOLE = {
-  s503:  { nome:'503', voce:'503 · 3 moduli', X:120, Y:83, viti:'2', ix:83.5, iy:60, lx:102, ly:68, certo:true },
-  s504:  { nome:'504', voce:'504 · 4 moduli', X:145, Y:83, viti:'2', ix:108.5, iy:60, lx:116, ly:68, certo:true },
-  s506:  { nome:'506L', voce:'506L · 6/7 moduli', X:205, Y:105, viti:'2', ix:163.5, iy:80, lx:177, ly:84 },
-  tonda: { nome:'tonda 60', voce:'Tonda Ø 60-65', X:85, Y:85, viti:'2', ix:60, iy:60, lx:60, ly:60, certo:true },
-  d92:   { nome:'92x92', voce:'Derivazione 92 × 92', X:112, Y:112, viti:'4', ix:78, iy:78, lx:87, ly:87 },
-  d118:  { nome:'118x96', voce:'Derivazione 118 × 96', X:138, Y:116, viti:'4', ix:104, iy:82, lx:113, ly:91 },
-  d152:  { nome:'152x98', voce:'Derivazione 152 × 98', X:172, Y:118, viti:'4', ix:138, iy:84, lx:147, ly:93 },
-  d196:  { nome:'196x152', voce:'Derivazione 196 × 152', X:216, Y:172, viti:'4', ix:182, iy:138, lx:191, ly:147 },
+  s502:  { gruppo:DA_FRUTTO, nome:'502', voce:'502 · 2 moduli', X:86, Y:86, viti:'2', ix:60, iy:60, lx:65, ly:65, certo:true },
+  s503:  { gruppo:DA_FRUTTO, nome:'503', voce:'503 · 3 moduli', X:120, Y:83, viti:'2', ix:83.5, iy:60, lx:102, ly:68, certo:true },
+  s504:  { gruppo:DA_FRUTTO, nome:'504', voce:'504 · 4 moduli', X:145, Y:83, viti:'2', ix:108.5, iy:60, lx:116, ly:68, certo:true },
+  s506e: { gruppo:DA_FRUTTO, nome:'506E', voce:'506E · 3+3 moduli, su due file', X:120, Y:133, viti:'4', ix:83.5, iy:46, lx:102, ly:114, certo:true },
+  s506:  { gruppo:DA_FRUTTO, nome:'506L', voce:'506L · 6/7 moduli in linea', X:210, Y:105, viti:'4', ix:100, iy:60, lx:177, ly:84, certo:true,
+           nota:'Viti della 506L: 100 × 60 mm sulle BTicino, 100 × 57,5 sulle AVE. Controlla la tua prima di stampare.' },
+  tonda: { gruppo:DERIVAZIONE, tondo:true, nome:'tonda 60', voce:'Tonda Ø 60-65', X:85, Y:85, viti:'2', ix:60, iy:60, lx:60, ly:60, certo:true },
+  tonda80:{ gruppo:DERIVAZIONE, tondo:true, nome:'tonda 80', voce:'Tonda Ø 80', X:100, Y:100, viti:'2', ix:70, iy:70, lx:75, ly:75 },
+  d92:   { gruppo:DERIVAZIONE, nome:'92x92', voce:'PT1 · 92 × 92', X:115, Y:115, viti:'4', ix:78, iy:78, lx:87, ly:87 },
+  d118:  { gruppo:DERIVAZIONE, nome:'118x96', voce:'PT2, PT3 · 118 × 96', X:142, Y:122, viti:'4', ix:104, iy:82, lx:113, ly:91 },
+  d152:  { gruppo:DERIVAZIONE, nome:'152x98', voce:'PT4 · 152 × 98', X:176, Y:122, viti:'4', ix:138, iy:84, lx:147, ly:93 },
+  d160:  { gruppo:DERIVAZIONE, nome:'160x130', voce:'PT5 · 160 × 130', X:184, Y:154, viti:'4', ix:146, iy:116, lx:155, ly:125 },
+  d196:  { gruppo:DERIVAZIONE, nome:'196x152', voce:'PT6 · 196 × 152', X:216, Y:172, viti:'4', ix:182, iy:138, lx:191, ly:147 },
+  uk1:   { gruppo:ALTRE, nome:'inglese singola', voce:'Inglese singola · 86 × 86', X:86, Y:86, viti:'2', ix:60.3, iy:60.3, lx:70, ly:70, certo:true },
+  uk2:   { gruppo:ALTRE, nome:'inglese doppia', voce:'Inglese doppia · 146 × 86', X:146, Y:86, viti:'2', ix:120.6, iy:60.3, lx:130, ly:70, certo:true },
+  libera:{ gruppo:ALTRE, nome:'', voce:'Su misura: scrivi le tue quote', X:100, Y:100, viti:'2', ix:60, iy:60, lx:75, ly:75, certo:true },
 };
-const tonda = p => p.scatola === 'tonda';
+export const tonda = p => !!SCATOLE[p.scatola].tondo;
 const conViti = p => p.viti !== '0';
+
+/** Centri delle viti della placca. */
+export function vitiPlacca(p){
+  const x = p.ix / 2, y = p.iy / 2;
+  return p.viti === '0' ? [] : p.viti === '2' ? [[x, 0], [-x, 0]]
+    /* su una placca tonda le quattro viti stanno a croce, tutte sullo stesso cerchio */
+    : tonda(p) ? [[x, 0], [-x, 0], [0, x], [0, -x]] : [[x, y], [-x, y], [x, -y], [-x, -y]];
+}
+
+/* Fori per i cavi: quote dal centro della placca GUARDANDOLA DAL DAVANTI, come
+   sul muro. La stampa è a faccia in giù: la geometria specchia la X. */
+export const CAVI_MAX = 8;
+const CAVI = Array.from({ length:CAVI_MAX }, (_, i) => i + 1);
+export const foriCavo = p => CAVI.slice(0, p.nCavi).map(i => ({ i, d:p[`c${i}d`], x:p[`c${i}x`], y:p[`c${i}y`] }));
+
+/** Posizioni proposte: in fila, in colonna o su due file, centrate e strette
+    quanto serve per restare fra le viti e dentro il bordo. */
+function disponiCavi(p){
+  const n = p.nCavi, r = Math.max(0, ...foriCavo(p).map(f => f.d)) / 2, out = {};
+  const Y = tonda(p) ? p.X : p.Y, ly = tonda(p) ? p.lx : p.ly;
+  const vite = (p.svaso ? svasoD(p) : p.foroD) / 2 + p.asola / 2;
+  const limite = (lato, vano, viti) => Math.max(0, Math.min(lato / 2 - p.smusso,
+    p.incastro ? vano / 2 - p.gioco - BORDO : Infinity, viti ? p.ix / 2 - vite : Infinity) - r - 1.5);
+  const file = p.disp === 'colonna' ? n : p.disp === 'griglia' ? Math.min(2, n) : 1, perFila = Math.ceil(n / file) || 1;
+  const k = tonda(p) && p.disp === 'griglia' ? .7 : 1;
+  const mx = k * limite(p.X, p.lx, conViti(p)), my = k * limite(Y, ly, tonda(p) && p.viti === '4');
+  const passo = (q, mezzo) => q > 1 ? Math.min(2 * r + 6, 2 * mezzo / (q - 1)) : 0;
+  const px = passo(perFila, mx), py = passo(file, my);
+  const mezzi = v => Math.sign(v) * arr(Math.abs(v), .5) || 0;
+  for (const i of CAVI){
+    const fila = Math.floor((i - 1) / perFila), inFila = Math.min(perFila, n - fila * perFila);
+    out[`c${i}x`] = i > n ? 0 : mezzi(((i - 1) % perFila - (inFila - 1) / 2) * px);
+    out[`c${i}y`] = i > n ? 0 : mezzi(((file - 1) / 2 - fila) * py);
+  }
+  return out;
+}
+
+/** Distanza di un punto dal contorno di un rettangolo ad angoli tondi (positiva dentro). */
+function dalBordo(x, y, X, Y, R){
+  const r = Math.min(R, X / 2, Y / 2), a = Math.abs(x) - X / 2 + r, b = Math.abs(y) - Y / 2 + r;
+  return r - Math.hypot(Math.max(a, 0), Math.max(b, 0)) - Math.min(Math.max(a, b), 0);
+}
+
+const contorno = p => tonda(p) ? [p.X, p.X, p.X] : [p.X, p.Y, p.R];
+/** Distanza di un foro dal bordo della placca: positiva dentro, zero sul bordo. */
+export const distanzaBordo = (p, x, y) => dalBordo(x, y, ...contorno(p));
+/** Un foro con il centro sul bordo ne taglia metà: è il mezzo foro sul lato. */
+export const sulBordo = (p, { x, y }) => Math.abs(distanzaBordo(p, x, y)) < .05;
+
+/** Il punto del bordo più vicino, con la direzione che esce dalla placca. */
+export function alBordo(p, x, y){
+  const [X, Y, R] = contorno(p), r = Math.min(R, X / 2, Y / 2);
+  const a = Math.abs(x) - X / 2 + r, b = Math.abs(y) - Y / 2 + r, sx = x < 0 ? -1 : 1, sy = y < 0 ? -1 : 1;
+  const tondo = a > 0 && b > 0, l = Math.hypot(a, b);
+  const [nx, ny] = tondo ? [a / l, b / l] : a > b ? [1, 0] : [0, 1];
+  const q = v => +v.toFixed(3) || 0;
+  return { tondo, nx:nx * sx, ny:ny * sy,
+    x: q(tondo ? sx * (X / 2 - r + r * nx) : nx ? sx * X / 2 : x),
+    y: q(tondo ? sy * (Y / 2 - r + r * ny) : ny ? sy * Y / 2 : y) };
+}
+
+/** I mezzi fori restano sul bordo quando la placca cambia misura. */
+function seguiBordo(prima, p, chiave){
+  for (const f of foriCavo(prima)){
+    if (f.i > p.nCavi || [`c${f.i}x`, `c${f.i}y`].includes(chiave) || !sulBordo(prima, f)) continue;
+    const q = alBordo(p, f.x * p.X / prima.X, f.y * contorno(p)[1] / contorno(prima)[1]);
+    p[`c${f.i}x`] = q.x; p[`c${f.i}y`] = q.y;
+  }
+}
+
+function verificaCavi(p, r){
+  const fori = foriCavo(p), t = tonda(p), Y = t ? p.X : p.Y, c = p.smusso, D = p.svaso ? svasoD(p) : p.foroD;
+  const L = o => [p.lx - 2 * o, (t ? p.lx : p.ly) - 2 * o], [vx, vy] = L(p.gioco + BORDO);
+  fori.forEach((f, k) => {
+    const nome = `foro cavo ${f.i}`, mezzo = sulBordo(p, f), b = alBordo(p, f.x, f.y);
+    if (mezzo){
+      const inX = Math.abs(b.nx) > .5;
+      if (!b.tondo) parete(r, (inX ? Y / 2 - Math.abs(f.y) : p.X / 2 - Math.abs(f.x)) - f.d / 2, `fra ${nome} e angolo`);
+      parete(r, (inX ? p.X : Y) - f.d / 2, `fra ${nome} e lato opposto`);
+      /* la placca sborda dalla scatola: un mezzo foro piccolo si apre sul muro */
+      const manca = -dalBordo(f.x, f.y, ...L(0), t ? 1e3 : 3);
+      if (f.d / 2 <= manca) r.avvisi.push(`Il mezzo ${nome} si apre sul muro: il vano della scatola comincia a circa ${it(manca)} mm dal bordo. Se il cavo esce da lì, serve un diametro oltre ${Math.ceil(2 * manca)} mm.`);
+    }
+    else if (distanzaBordo(p, f.x, f.y) < f.d / 2)
+      r.errori.push(`Il ${nome} taglia il bordo: spostalo più dentro, oppure mettilo a X ${it(b.x)}, Y ${it(b.y)} per un mezzo foro sul lato.`);
+    else parete(r, dalBordo(f.x, f.y, p.X - 2 * c, Y - 2 * c, t ? 1e3 : Math.max(0, p.R - c)) - f.d / 2, `fra ${nome} e bordo`);
+    for (const q of fori.slice(k + 1)) parete(r, Math.hypot(f.x - q.x, f.y - q.y) - (f.d + q.d) / 2, `fra i fori cavo ${f.i} e ${q.i}`);
+    /* la vite è un'asola orizzontale: conta la distanza dal suo asse, non dal centro */
+    const v = Math.min(...vitiPlacca(p).map(([x, y]) => Math.hypot(Math.max(0, Math.abs(f.x - x) - p.asola / 2), f.y - y)));
+    if (v < Infinity) parete(r, v - (f.d + D) / 2, `fra ${nome} e vite`);
+    if (p.incastro && !mezzo && dalBordo(f.x, f.y, vx, vy, t ? 1e3 : 3 - BORDO) < f.d / 2)
+      r.errori.push(`Il ${nome} taglia il bordo a incastro: spostalo verso il centro.`);
+  });
+}
 
 /* ================= O-ring =================
    Serie in pollici AS568 (sezioni 1,78 · 2,62 · 3,53): diametro interno in
@@ -428,7 +534,7 @@ export const FAMIGLIE = {
     nome:'Copriscatola', nota:'placca cieca per scatole elettriche',
     sezioni: [
       sez('Scatola a muro', [
-        sel('scatola', 'Tipo', 's503', Object.entries(SCATOLE).map(([k, v]) => [k, v.voce]), { tutto:true,
+        sel('scatola', 'Tipo', 's503', Object.entries(SCATOLE).map(([k, v]) => [k, v.voce, v.gruppo]), { tutto:true,
           nota:'togli corrente prima di aprire la scatola · usa un filamento autoestinguente (V-0): PLA e PETG comuni bruciano · non sostituisce un coperchio certificato' }),
       ]),
       sez('Placca', [
@@ -437,13 +543,19 @@ export const FAMIGLIE = {
         num('h', 'Spessore', 3, 1, 15, .1),
         num('R', 'Raggio degli angoli', 5, 0, 60, .5, { se: p => !tonda(p) }),
         num('smusso', 'Smusso del bordo', 1, 0, 5, .1),
-        num('cavo', 'Foro per il cavo', 0, 0, 100, .5, { nota:'0 = placca cieca' }),
+      ]),
+      sez('Passaggio dei cavi', [
+        num('nCavi', 'Numero di fori', 0, 0, CAVI_MAX, 1, { u:'', nota:'0 = placca cieca' }),
+        sel('disp', 'Disposizione', 'riga', [['riga', 'In fila'], ['colonna', 'In colonna'], ['griglia', 'Su due file']],
+          { se: p => p.nCavi > 1, rifa: CAVI.flatMap(i => [`c${i}x`, `c${i}y`]) }),
+        ...CAVI.flatMap(i => [num(`c${i}d`, 'Ø', 10, 1, 150, .5, { foro:i }),
+          num(`c${i}x`, 'X', 0, -110, 110, .5, { foro:i }), num(`c${i}y`, 'Y', 0, -110, 110, .5, { foro:i })]),
       ]),
       sez('Fissaggio', [
         sel('viti', 'Viti', '2', [['0', 'Nessuna'], ['2', '2, in orizzontale'], ['4', '4, agli angoli o a croce']]),
         num('ix', 'Interasse orizzontale', 83.5, 5, 210, .1, { se: conViti, etichetta: p => tonda(p) ? 'Interasse delle viti' : 'Interasse orizzontale', nota:'da centro a centro delle viti sulla scatola' }),
         num('iy', 'Interasse verticale', 60, 0, 210, .1, { se: p => p.viti === '4' && !tonda(p) }),
-        num('foroD', 'Diametro dei fori', 4, 1.5, 12, .1, { se: conViti }),
+        num('foroD', 'Fori delle viti', 4, 1.5, 12, .1, { se: conViti }),
         num('asola', 'Corsa dell\'asola', 3, 0, 20, .5, { se: conViti, nota:'allunga il foro in orizzontale, per aggiustare la posizione · 0 = foro tondo' }),
         si('svaso', 'Viti a filo (svasatura 90°)', true, { se: conViti }),
         si('incastro', 'Bordo a incastro sul retro', false),
@@ -455,24 +567,31 @@ export const FAMIGLIE = {
         copie,
       ]),
     ],
-    auto(p){ const { X, Y, viti, ix, iy, lx, ly } = SCATOLE[p.scatola]; return { X, Y, viti, ix, iy, lx, ly }; },
-    titolo: p => `Copriscatola ${SCATOLE[p.scatola].nome}`,
+    auto(p){ const { X, Y, viti, ix, iy, lx, ly } = SCATOLE[p.scatola]; return { X, Y, viti, ix, iy, lx, ly, ...disponiCavi(p) }; },
+    segui: seguiBordo,
+    /* i link di prima avevano un solo foro, al centro */
+    vecchio(q, p){
+      /* la 506L nasceva con due viti a 163,5 mm, che non esistono */
+      if (p.scatola === 's506' && p.viti === '2' && p.ix === 163.5) Object.assign(p, { viti:'4', ix:100, iy:60 });
+      if (!q.has('nCavi') && +q.get('cavo') > 0){ p.nCavi = 1; p.c1d = sanaNum({ min:1, max:150, def:10 }, q.get('cavo')); }
+    },
+    titolo: p => `Copriscatola ${SCATOLE[p.scatola].nome || `${it(p.X)} × ${it(p.Y)}`}`,
     verifica(p, r){
       const Y = tonda(p) ? p.X : p.Y, s = SCATOLE[p.scatola];
       if (p.smusso > p.h - .4) r.errori.push('Lo smusso consuma tutto lo spessore.');
-      if (p.cavo > 0) parete(r, (Math.min(p.X, Y) - p.cavo) / 2 - p.smusso, 'fra foro del cavo e bordo');
+      verificaCavi(p, r);
       if (conViti(p)){
         const D = p.svaso ? svasoD(p) : p.foroD, mx = p.ix / 2 + p.asola / 2, my = p.viti === '4' && !tonda(p) ? p.iy / 2 : 0;
         if (p.viti === '4' && !tonda(p) && p.iy < D) r.errori.push('Interasse verticale troppo piccolo: i fori si toccano.');
         /* il bordo utile è quello della faccia a vista, già ridotto dallo smusso */
         parete(r, (tonda(p) ? p.X / 2 - Math.hypot(mx, my) : Math.min(p.X / 2 - mx, Y / 2 - my)) - p.smusso - D / 2, 'fra viti e bordo');
-        parete(r, p.cavo > 0 ? Math.hypot(p.ix / 2 - p.asola / 2, my) - p.cavo / 2 - D / 2 : p.ix - p.asola - D, 'fra i fori');
+        parete(r, p.ix - p.asola - D, 'fra le viti');
         if (!s.certo) r.avvisi.push("L'interasse delle viti per questa scatola è una stima: misuralo sulla tua e correggilo.");
+        if (s.nota) r.avvisi.push(s.nota);
       }
       if (p.incastro){
         const ly = tonda(p) ? p.lx : p.ly;
         if (p.lx > p.X - 2 || ly > Y - 2) r.errori.push('Il bordo a incastro sporge dalla placca: la placca deve coprire il vano.');
-        if (p.cavo > 0 && p.cavo / 2 > Math.min(p.lx, ly) / 2 - p.gioco - BORDO) r.errori.push('Il foro del cavo taglia il bordo a incastro.');
         r.avvisi.push('Misura il vano interno della scatola: cambia da una marca all\'altra.');
       }
       if (!conViti(p) && !p.incastro) r.avvisi.push('Senza viti né incastro la placca va incollata.');
@@ -562,7 +681,7 @@ export function sanaNum(f, v){
   const n = typeof v === 'string' ? Number(v.trim().replace(',', '.') || NaN) : Number(v ?? NaN);
   if (!Number.isFinite(n)) return f.def;
   const c = Math.min(f.max, Math.max(f.min, n));
-  return f.intero ? Math.round(c) : +c.toFixed(3);
+  return (f.intero ? Math.round(c) : +c.toFixed(3)) || 0;     // mai -0
 }
 function sanaCampo(f, v){
   if (f.t === 'num') return sanaNum(f, v);
@@ -593,8 +712,11 @@ export function imposta(stato, chiave, valore){
   let prima = F.auto?.(p);
   p[chiave] = sanaCampo(campo, valore);
   /* un'altra scatola è un altro oggetto: le quote della precedente non valgono */
-  if (campo.tutto){
-    for (const [k, v] of Object.entries(F.auto(p))) p[k] = sanaCampo(campiDi(stato.fam).find(f => f.k === k), v);
+  if (campo.tutto || campo.rifa){
+    /* due giri: la posizione dei fori dipende dalle quote del primo */
+    for (let giro = 0; giro < 2; giro++)
+      for (const [k, v] of Object.entries(F.auto(p)))
+        if (campo.tutto || campo.rifa.includes(k)) p[k] = sanaCampo(campiDi(stato.fam).find(f => f.k === k), v);
     return { ...stato, p };
   }
   /* l'impronta dipende dalla testa e la chiave dall'impronta: si ripete finché
@@ -612,6 +734,7 @@ export function imposta(stato, chiave, valore){
     prima = { ...dopo };
     if (!mosso) break;
   }
+  F.segui?.(stato.p, p, chiave);
   return { ...stato, p };
 }
 
@@ -654,6 +777,7 @@ export function decodifica(str){
   if (q.get('o') !== OFF_V || !Object.hasOwn(FAMIGLIE, q.get('f') ?? '')) return null;
   const s = nuovoStato(q.get('f'));
   for (const f of campiDi(s.fam)) if (q.has(f.k)) s.p[f.k] = sanaCampo(f, q.get(f.k));
+  FAMIGLIE[s.fam].vecchio?.(q, s.p);
   /* un link più vecchio di un campo non lo contiene: vale la norma del SUO
      diametro, non quella del pezzo di partenza */
   for (const [k, v] of Object.entries(FAMIGLIE[s.fam].auto?.(s.p) ?? {}))

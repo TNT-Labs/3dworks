@@ -189,7 +189,7 @@ test('gli O-ring hanno interno e sezione chiesti, pieni e in flessibile', () => 
 });
 
 test('i copriscatola hanno placca e interassi della scatola scelta', () => {
-  for (const [scatola, q] of Object.entries(C.SCATOLE)) for (const extra of [{}, { incastro:true }, { viti:'0', incastro:true, cavo:20 }, { viti:'4' }]){
+  for (const [scatola, q] of Object.entries(C.SCATOLE)) for (const extra of [{}, { incastro:true }, { viti:'0', incastro:true, nCavi:1, c1d:20 }, { viti:'4' }]){
     const s = con('placca', { scatola, ...extra });
     const r = costruisci(s, { taglio:true });
     vicino(r.parti[0].X, q.X, .02, scatola); vicino(r.parti[0].Y, q.Y, .02, scatola);
@@ -198,6 +198,11 @@ test('i copriscatola hanno placca e interassi della scatola scelta', () => {
     assert.equal(r.avvisi.some(a => /stima/.test(a)), !q.certo && s.p.viti !== '0', scatola);
   }
   assert.deepEqual(['s503', 's504', 'tonda'].map(k => C.SCATOLE[k].ix), [83.5, 108.5, 60]);
+  assert.deepEqual(C.vitiPlacca(con('placca', { scatola:'s506' }).p)[0], [50, 30]);
+  /* un link salvato con le viti sbagliate della 506L si corregge da solo */
+  const v = C.decodifica('o=1&f=placca&scatola=s506&X=205&Y=105&viti=2&ix=163.5&iy=80').p;
+  assert.deepEqual([v.viti, v.ix, v.iy, v.X], ['4', 100, 60, 205]);
+  assert.equal(C.titolo(con('placca', { scatola:'libera', X:90, Y:70 })), 'Copriscatola 90 × 70');
   /* i fori stanno davvero all'interasse: sul retro ogni foro è tondo e centrato lì */
   const { pos } = costruisci(con('placca', { asola:0, svaso:false })).parti[0];
   const xs = []; for (let i = 0; i < pos.length; i += 3) if (pos[i] > 30 && Math.hypot(pos[i] - 41.75, pos[i+1]) < 2.01) xs.push(pos[i]);
@@ -207,6 +212,62 @@ test('i copriscatola hanno placca e interassi della scatola scelta', () => {
   assert.equal(C.imposta(con('placca', { X:130 }), 'scatola', 's504').p.X, 145);
   assert.match(C.verifica(con('placca', { X:90 })).errori.join(), /viti e bordo/);
   assert.match(C.verifica(con('placca', { incastro:true, lx:125 })).errori.join(), /sporge/);
+});
+
+test('i fori dei cavi: quanti se ne vuole, dove si vuole, visti dal davanti', () => {
+  /* le posizioni proposte stanno in piedi da sole, su ogni scatola */
+  for (const scatola of Object.keys(C.SCATOLE)) for (const disp of ['riga', 'colonna', 'griglia']) for (const incastro of [false, true])
+    for (let n = 1; n <= 4; n++){
+      const s = con('placca', { scatola, incastro, nCavi:n, disp, ...Object.fromEntries([1, 2, 3, 4].map(i => [`c${i}d`, 8])) });
+      const pieno = costruisci(con('placca', { scatola, incastro })).volume;
+      vicino(pieno - costruisci(s).volume, n * Math.PI * 16 * 3, 3, `${scatola} ${disp} ${n}`);
+      assert.deepEqual(C.decodifica(C.codifica(s)), s);
+    }
+  /* destra e sinistra: nel file la placca è a faccia in giù, quindi X specchiata */
+  const s = con('placca', { nCavi:2, c1x:20, c1y:15, c1d:12, c2x:-10, c2y:-20, c2d:6 });
+  const { pos } = costruisci(s).parti[0];
+  const bordo = (x, y, r) => { let n = 0; for (let i = 0; i < pos.length; i += 3) n += Math.abs(Math.hypot(pos[i] - x, pos[i+1] - y) - r) < .01; return n; };
+  assert.ok(bordo(-20, 15, 6) > 40 && bordo(10, -20, 3) > 40);
+  assert.equal(bordo(20, 15, 6), 0);
+  /* una posizione scritta a mano resta, finché non si chiede di ridisporre */
+  const t = C.imposta(s, 'nCavi', 3);
+  assert.deepEqual([t.p.c1x, t.p.c2y], [20, -20]);
+  assert.equal(C.imposta(t, 'disp', 'riga').p.c2y, 0);
+  for (const [q, re] of [[{ c1x:58 }, /taglia il bordo.*X 60, Y 0/], [{ c1x:54 }, /foro cavo 1 e bordo/], [{ R:0, c1x:60, c1y:37 }, /foro cavo 1 e angolo/], [{ c1x:40 }, /foro cavo 1 e vite/],
+    [{ nCavi:2, c1x:0, c2x:5 }, /fori cavo 1 e 2/], [{ incastro:true, c1y:30 }, /taglia il bordo a incastro/], [{ R:40, c1x:53, c1y:35 }, /taglia il bordo/]])
+    assert.match(C.verifica(con('placca', { nCavi:1, ...q })).errori.join(), re);
+  /* i link di prima: un foro solo, al centro */
+  const v = C.decodifica('o=1&f=placca&scatola=s503&cavo=20');
+  assert.deepEqual(C.foriCavo(v.p), [{ i:1, d:20, x:0, y:0 }]);
+  assert.equal(C.decodifica('o=1&f=placca&scatola=s503&cavo=0').p.nCavi, 0);
+});
+
+test('un foro con il centro sul bordo diventa un semicerchio sul lato', () => {
+  const mezzo = Math.PI * 100 / 2 * 3;
+  for (const scatola of Object.keys(C.SCATOLE)) for (const incastro of [false, true]) for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7]]){
+    const s0 = con('placca', { scatola, incastro, smusso:0, viti:'0' }), b = C.alBordo(s0.p, x * 300, y * 300);
+    const s = [['nCavi', 1], ['c1d', 20], ['c1x', b.x], ['c1y', b.y]].reduce((q, [k, v]) => C.imposta(q, k, v), s0);
+    assert.ok(C.sulBordo(s.p, C.foriCavo(s.p)[0]), `${scatola} ${b.x} ${b.y}`);
+    const r = costruisci(s), tolto = costruisci(s0).volume - r.volume;
+    /* su un bordo curvo il ritaglio è un po' meno di mezzo cerchio */
+    if (!incastro && !b.tondo && !C.SCATOLE[scatola].tondo) vicino(tolto, mezzo, 2, scatola);
+    assert.ok(tolto > mezzo * .4, scatola);
+    assert.deepEqual(C.decodifica(C.codifica(s)), s);
+  }
+  /* a destra sul muro = a sinistra nel file; con il bordo a incastro il varco è aperto fino in cima */
+  const s = con('placca', { nCavi:1, c1d:30, c1x:60, incastro:true, viti:'0' }), { pos } = costruisci(s).parti[0];
+  let alto = 0;
+  for (let i = 0; i < pos.length; i += 3) if (pos[i] < -45.1 && Math.abs(pos[i+1]) < 10) alto = Math.max(alto, pos[i+2]);
+  assert.ok(alto <= 3.01, 'nessun pezzo di bordo sospeso sopra il varco');
+  /* resta sul lato se la placca si allarga, e se si aggiungono fori */
+  let t = C.imposta(s, 'X', 130);
+  assert.deepEqual([t.p.c1x, t.p.c1y], [65, 0]);
+  t = C.imposta(C.imposta(t, 'nCavi', 2), 'disp', 'griglia');
+  const tondo = ['c1x', 'nCavi', 'X'].reduce((q, k, i) => C.imposta(q, k, [42.5, 2, 90][i]), con('placca', { scatola:'tonda', nCavi:1 }));
+  assert.ok(C.sulBordo(tondo.p, C.foriCavo(tondo.p)[0]));
+  /* la placca copre il muro attorno alla scatola: se il varco non arriva al vano lo dice */
+  assert.match(C.verifica(con('placca', { nCavi:1, c1x:60 })).avvisi.join(), /si apre sul muro.*9 mm.*oltre 18 mm/);
+  assert.doesNotMatch(C.verifica(con('placca', { nCavi:1, c1d:24, c1x:60, viti:'0' })).avvisi.join(), /si apre sul muro/);
 });
 
 test('le misure in pollici UNC e UNF hanno quote americane, non metriche arrotondate', () => {
