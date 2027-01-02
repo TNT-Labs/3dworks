@@ -3,8 +3,8 @@
    Il modulo nasce dal catalogo: aggiungere una famiglia là la fa comparire
    qui. Tutta la geometria sta nel Worker; niente viene spedito al server.
    ===================================================================== */
-import { FAMIGLIE, FAMIGLIA_KEYS, MISURE, OPERAZIONI, POLLICI, POSA, SOLIDI, SOLIDI_MAX, altezzaTesta, codifica, decodifica, frazione, fuoriNorma,
-         imposta, impostaMisura, it, materiale, nomeFile, nuovoSolido, nuovoStato, profiloFiletto, ripristina, sanaSolido, titolo } from './officina/catalogo.js';
+import { CAVI_MAX, FAMIGLIE, FAMIGLIA_KEYS, MISURE, OPERAZIONI, POLLICI, POSA, SOLIDI, SOLIDI_MAX, altezzaTesta, codifica, decodifica, foriCavo, frazione, fuoriNorma,
+         imposta, impostaMisura, it, materiale, nomeFile, nuovoSolido, nuovoStato, profiloFiletto, ripristina, sanaSolido, titolo, vitiPlacca } from './officina/catalogo.js';
 import { ScenaPezzi } from './officina/scena.js';
 import { saveBlob } from './exporter.js';
 import { fmtBytes } from './format.js';
@@ -215,13 +215,76 @@ function campoSerie(f){
     aggiorna(){ const i = voci.findIndex(v => Object.entries(v).every(([k, x]) => stato.p[k] === x)); s.value = i < 0 ? '' : String(i); } };
 }
 
+/** Fori per i cavi: pianta della placca vista dal davanti, con i fori da
+    trascinare, e sotto le quote esatte di ciascuno. */
+function campoFori(lista){
+  const S = (tag, attr = {}) => {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attr)) e.setAttribute(k, v);
+    return e;
+  };
+  const set = (e, attr) => { for (const [k, v] of Object.entries(attr)) e.setAttribute(k, v); };
+  const svg = S('svg', { class:'pianta', role:'img', 'aria-label':'Pianta della placca vista dal davanti' });
+  const sagoma = S('rect', { class:'pianta-placca' }), viti = S('g'), fori = [];
+  svg.append(sagoma, viti);
+  const righe = Array.from({ length:CAVI_MAX }, (_, k) => {
+    const i = k + 1, g = S('g', { class:'pianta-foro' }), c = S('circle'), t = S('text');
+    t.textContent = i;
+    g.append(c, t); svg.append(g); fori.push({ g, c, t });
+    let presa = null;
+    const punto = e => { const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [q.x, -q.y]; };
+    g.addEventListener('pointerdown', e => {
+      const [x, y] = punto(e);
+      presa = [stato.p[`c${i}x`] - x, stato.p[`c${i}y`] - y];
+      g.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    g.addEventListener('pointermove', e => {
+      if (!presa) return;
+      const [x, y] = punto(e), { p } = stato, X = p.X / 2, Y = (p.scatola === 'tonda' ? p.X : p.Y) / 2;
+      const mezzo = (v, l) => Math.round(Math.max(-l, Math.min(l, v)) * 2) / 2;
+      cambia(imposta(imposta(stato, `c${i}x`, mezzo(x + presa[0], X)), `c${i}y`, mezzo(y + presa[1], Y)));
+    });
+    for (const fine of ['pointerup', 'pointercancel']) g.addEventListener(fine, () => { presa = null; });
+    const caselle = lista.filter(f => f.foro === i).map(f => {
+      const q = casella('f_' + f.k, f, () => stato.p[f.k], v => cambia(imposta(stato, f.k, v)));
+      campi.push(q);
+      return crea('label', {}, crea('span', {}, `${f.label} foro ${i}`), q.el);
+    });
+    return crea('div', { class:'quote' }, ...caselle);
+  });
+  const ridisponi = crea('button', { type:'button', class:'mini', id:'ridisponi' }, 'Ridisponi i fori');
+  ridisponi.addEventListener('click', () => cambia(imposta(stato, 'disp', stato.p.disp), { subito:true }));
+  const el = crea('div', { class:'ctl' }, svg,
+    crea('p', { class:'fine mb-12' }, 'vista dal davanti, come sul muro: trascina i fori o scrivi le quote in mm dal centro (X a destra, Y in alto) · nell\'anteprima 3D la placca è a faccia in giù, come si stampa, e appare specchiata'),
+    ...righe, ridisponi);
+  return { el, aggiorna(){
+    const { p } = stato, tonda = p.scatola === 'tonda', X = p.X, Y = tonda ? p.X : p.Y, attivi = foriCavo(p);
+    el.hidden = !attivi.length;
+    set(svg, { viewBox:`${-X / 2 - 2} ${-Y / 2 - 2} ${X + 4} ${Y + 4}` });
+    set(sagoma, { x:-X / 2, y:-Y / 2, width:X, height:Y, rx:tonda ? X / 2 : Math.min(p.R, X / 2, Y / 2) });
+    viti.replaceChildren(...vitiPlacca(p).map(([x, y]) => S('rect', { class:'pianta-vite',
+      x:x - (p.asola + p.foroD) / 2, y:-y - p.foroD / 2, width:p.asola + p.foroD, height:p.foroD, rx:p.foroD / 2 })));
+    fori.forEach(({ g, c, t }, k) => {
+      const f = attivi[k];
+      g.toggleAttribute('hidden', !f);
+      righe[k].hidden = !f;
+      if (!f) return;
+      set(c, { cx:f.x, cy:-f.y, r:f.d / 2 });
+      set(t, { x:f.x, y:-f.y, 'font-size':Math.max(X * .035, Math.min(f.d * .6, X * .06)) });
+    });
+  } };
+}
+
 function modulo(){
   campi = [];
   const sezioni = FAMIGLIE[stato.fam].sezioni.map(({ titolo: t, campi: lista }) => {
-    const miei = lista.flatMap(f => {
+    const conFori = lista.filter(f => f.foro);
+    const miei = lista.filter(f => !f.foro).flatMap(f => {
       const c = { num:campoNumero, sel:campoScelta, si:campoSi }[f.t](f);
       return f.misura ? [campoMisura(f), c] : f.serie ? [campoSerie(f), c] : [c];
     });
+    if (conFori.length) miei.push(campoFori(conFori));
     campi.push(...miei);
     return crea('section', {}, crea('h2', { class:'sec' }, t), ...miei.map(c => c.el));
   });

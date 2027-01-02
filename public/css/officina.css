@@ -51,6 +51,16 @@ select.campo option,select.campo optgroup{background:var(--panel2);color:var(--i
 .mini:hover:not(:disabled){color:var(--acc);border-color:rgba(255,106,43,.45)}
 .mini:last-child{margin-left:auto}
 
+/* ---------------------------- fori per i cavi ---------------------------- */
+.pianta{display:block;width:100%;max-height:260px;margin-bottom:10px;user-select:none;-webkit-user-select:none}
+.pianta-placca{fill:var(--panel2);stroke:var(--mut);stroke-width:1;vector-effect:non-scaling-stroke}
+.pianta-vite{fill:var(--bg);stroke:var(--dim);stroke-width:1;vector-effect:non-scaling-stroke}
+.pianta-foro{cursor:grab;touch-action:none}
+.pianta-foro:active{cursor:grabbing}
+.pianta-foro circle{fill:var(--acc-soft);stroke:var(--acc);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.pianta-foro text{fill:var(--ink);font-family:var(--mono);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#ridisponi{margin:4px 0 0}
+
 .viewer-stage canvas{transition:opacity .2s}
 .viewer-stage.superato canvas{opacity:.35}
 

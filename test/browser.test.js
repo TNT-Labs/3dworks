@@ -336,6 +336,30 @@ test("l'O-ring si sceglie dal menu o su misura", async () => {
   assert.equal(await page.inputValue('#misura'), '', 'fuori serie il menu dice «Su misura»');
 });
 
+test('i fori dei cavi si aggiungono e si trascinano sulla pianta', async () => {
+  await page.goto('about:blank');
+  await page.goto(base + '/officina.html#o=1&f=placca');
+  const pronto = () => page.waitForFunction(() => document.getElementById('capDot').className === 'dot ok', null, { timeout: SLOW });
+  await pronto();
+  assert.ok(!await page.isVisible('.pianta'));
+  await page.fill('#f_nCavi', '3');
+  await page.waitForSelector('.pianta');
+  assert.equal(await page.locator('.pianta-foro:visible').count(), 3);
+  assert.equal(await page.inputValue('#f_c1x'), '-16');
+  await page.locator('.pianta').scrollIntoViewIfNeeded();
+  const foro = await page.locator('.pianta-foro circle').first().boundingBox();
+  const scala = foro.width / 10, x = foro.x + foro.width / 2, y = foro.y + foro.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 4 * scala, y - 20 * scala, { steps:5 });
+  await page.mouse.up();
+  const [a, b] = [+await page.inputValue('#f_c1x'), +await page.inputValue('#f_c1y')];
+  assert.ok(Math.abs(a + 20) <= 1 && Math.abs(b - 20) <= 1, `in alto a sinistra: ${a}, ${b}`);
+  await pronto();
+  await page.click('#ridisponi');
+  assert.equal(await page.inputValue('#f_c1y'), '0');
+});
+
 test('file di una versione precedente rimasti in cache non si mescolano con quella nuova', async () => {
   /* tutti gli indirizzi senza impronta, e quelli di un'altra versione, restano
      vecchi per un'ora: è ciò che succede nel browser dopo un aggiornamento */
