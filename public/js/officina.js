@@ -3,8 +3,8 @@
    Il modulo nasce dal catalogo: aggiungere una famiglia là la fa comparire
    qui. Tutta la geometria sta nel Worker; niente viene spedito al server.
    ===================================================================== */
-import { CAVI_MAX, FAMIGLIE, FAMIGLIA_KEYS, MISURE, OPERAZIONI, POLLICI, POSA, SOLIDI, SOLIDI_MAX, altezzaTesta, codifica, decodifica, foriCavo, frazione, fuoriNorma,
-         imposta, impostaMisura, it, materiale, nomeFile, nuovoSolido, nuovoStato, profiloFiletto, ripristina, sanaSolido, titolo, vitiPlacca } from './officina/catalogo.js';
+import { CAVI_MAX, FAMIGLIE, FAMIGLIA_KEYS, MISURE, OPERAZIONI, POLLICI, POSA, SOLIDI, SOLIDI_MAX, alBordo, altezzaTesta, codifica, decodifica, distanzaBordo, foriCavo, frazione, fuoriNorma,
+         imposta, impostaMisura, it, materiale, nomeFile, nuovoSolido, nuovoStato, profiloFiletto, ripristina, sanaSolido, sulBordo, titolo, vitiPlacca } from './officina/catalogo.js';
 import { ScenaPezzi } from './officina/scena.js';
 import { saveBlob } from './exporter.js';
 import { fmtBytes } from './format.js';
@@ -226,11 +226,14 @@ function campoFori(lista){
   const set = (e, attr) => { for (const [k, v] of Object.entries(attr)) e.setAttribute(k, v); };
   const svg = S('svg', { class:'pianta', role:'img', 'aria-label':'Pianta della placca vista dal davanti' });
   const sagoma = S('rect', { class:'pianta-placca' }), viti = S('g'), fori = [];
-  svg.append(sagoma, viti);
+  /* un mezzo foro si vede solo dove c'è la placca; un millimetro in più copre la linea del bordo */
+  const ritaglio = S('clipPath', { id:'ritaglio' }), dentro = S('rect'), gruppo = S('g', { 'clip-path':'url(#ritaglio)' });
+  ritaglio.append(dentro);
+  svg.append(ritaglio, sagoma, viti, gruppo);
   const righe = Array.from({ length:CAVI_MAX }, (_, k) => {
     const i = k + 1, g = S('g', { class:'pianta-foro' }), c = S('circle'), t = S('text');
     t.textContent = i;
-    g.append(c, t); svg.append(g); fori.push({ g, c, t });
+    g.append(c, t); gruppo.append(g); fori.push({ g, c, t });
     let presa = null;
     const punto = e => { const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [q.x, -q.y]; };
     g.addEventListener('pointerdown', e => {
@@ -243,7 +246,10 @@ function campoFori(lista){
       if (!presa) return;
       const [x, y] = punto(e), { p } = stato, X = p.X / 2, Y = (p.scatola === 'tonda' ? p.X : p.Y) / 2;
       const mezzo = (v, l) => Math.round(Math.max(-l, Math.min(l, v)) * 2) / 2;
-      cambia(imposta(imposta(stato, `c${i}x`, mezzo(x + presa[0], X)), `c${i}y`, mezzo(y + presa[1], Y)));
+      let q = { x:mezzo(x + presa[0], X), y:mezzo(y + presa[1], Y) };
+      /* appena il foro taglierebbe il bordo ci si aggancia, e diventa un mezzo foro */
+      if (distanzaBordo(p, q.x, q.y) < p[`c${i}d`] / 2) q = alBordo(p, q.x, q.y);
+      cambia(imposta(imposta(stato, `c${i}x`, q.x), `c${i}y`, q.y));
     });
     for (const fine of ['pointerup', 'pointercancel']) g.addEventListener(fine, () => { presa = null; });
     const caselle = lista.filter(f => f.foro === i).map(f => {
@@ -256,13 +262,15 @@ function campoFori(lista){
   const ridisponi = crea('button', { type:'button', class:'mini', id:'ridisponi' }, 'Ridisponi i fori');
   ridisponi.addEventListener('click', () => cambia(imposta(stato, 'disp', stato.p.disp), { subito:true }));
   const el = crea('div', { class:'ctl' }, svg,
-    crea('p', { class:'fine mb-12' }, 'vista dal davanti, come sul muro: trascina i fori o scrivi le quote in mm dal centro (X a destra, Y in alto) · nell\'anteprima 3D la placca è a faccia in giù, come si stampa, e appare specchiata'),
+    crea('p', { class:'fine mb-12' }, 'vista dal davanti, come sul muro: trascina i fori o scrivi le quote in mm dal centro (X a destra, Y in alto) · portato fino al bordo, il foro diventa un semicerchio sul lato · nell\'anteprima 3D la placca è a faccia in giù, come si stampa, e appare specchiata'),
     ...righe, ridisponi);
   return { el, aggiorna(){
     const { p } = stato, tonda = p.scatola === 'tonda', X = p.X, Y = tonda ? p.X : p.Y, attivi = foriCavo(p);
     el.hidden = !attivi.length;
     set(svg, { viewBox:`${-X / 2 - 2} ${-Y / 2 - 2} ${X + 4} ${Y + 4}` });
-    set(sagoma, { x:-X / 2, y:-Y / 2, width:X, height:Y, rx:tonda ? X / 2 : Math.min(p.R, X / 2, Y / 2) });
+    const rx = tonda ? X / 2 : Math.min(p.R, X / 2, Y / 2);
+    set(sagoma, { x:-X / 2, y:-Y / 2, width:X, height:Y, rx });
+    set(dentro, { x:-X / 2 - 1, y:-Y / 2 - 1, width:X + 2, height:Y + 2, rx:rx + 1 });
     viti.replaceChildren(...vitiPlacca(p).map(([x, y]) => S('rect', { class:'pianta-vite',
       x:x - (p.asola + p.foroD) / 2, y:-y - p.foroD / 2, width:p.asola + p.foroD, height:p.foroD, rx:p.foroD / 2 })));
     fori.forEach(({ g, c, t }, k) => {
@@ -271,7 +279,9 @@ function campoFori(lista){
       righe[k].hidden = !f;
       if (!f) return;
       set(c, { cx:f.x, cy:-f.y, r:f.d / 2 });
-      set(t, { x:f.x, y:-f.y, 'font-size':Math.max(X * .035, Math.min(f.d * .6, X * .06)) });
+      const mezzo = sulBordo(p, f), b = mezzo ? alBordo(p, f.x, f.y) : { nx:0, ny:0 };
+      g.classList.toggle('pianta-mezzo', mezzo);
+      set(t, { x:f.x - b.nx * f.d * .24, y:-f.y + b.ny * f.d * .24, 'font-size':mezzo ? Math.min(f.d * .4, X * .06) : Math.max(X * .035, Math.min(f.d * .6, X * .06)) });
     });
   } };
 }

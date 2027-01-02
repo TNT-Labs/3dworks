@@ -356,6 +356,22 @@ test('i fori dei cavi si aggiungono e si trascinano sulla pianta', async () => {
   const [a, b] = [+await page.inputValue('#f_c1x'), +await page.inputValue('#f_c1y')];
   assert.ok(Math.abs(a + 20) <= 1 && Math.abs(b - 20) <= 1, `in alto a sinistra: ${a}, ${b}`);
   await pronto();
+  /* trascinato verso il lato si aggancia al bordo, e da lì si stacca */
+  const centro = async () => { const q = await page.locator('.pianta-foro circle').nth(1).boundingBox(); return [q.x + q.width / 2, q.y + q.height / 2]; };
+  const trascina = async (dx, dy) => {
+    const [x, y] = await centro();
+    await page.mouse.move(x + 1, y + 1); await page.mouse.down();
+    await page.mouse.move(x + 1 + dx * scala, y + 1 + dy * scala, { steps:6 }); await page.mouse.up();
+  };
+  await trascina(0, 39);
+  assert.equal(await page.inputValue('#f_c2y'), '-41.5');
+  assert.equal(await page.locator('.pianta-mezzo').count(), 1);
+  await page.waitForFunction(() => document.getElementById('capDot').className === 'dot warn', null, { timeout: SLOW });
+  const [mx, my] = await centro();
+  await page.mouse.move(mx, my - 2 * scala); await page.mouse.down();
+  await page.mouse.move(mx, my - 22 * scala, { steps:6 }); await page.mouse.up();
+  assert.equal(await page.locator('.pianta-mezzo').count(), 0);
+  await pronto();
   await page.click('#ridisponi');
   assert.equal(await page.inputValue('#f_c1y'), '0');
 });

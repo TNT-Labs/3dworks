@@ -205,17 +205,54 @@ function dalBordo(x, y, X, Y, R){
   return r - Math.hypot(Math.max(a, 0), Math.max(b, 0)) - Math.min(Math.max(a, b), 0);
 }
 
+const contorno = p => tonda(p) ? [p.X, p.X, p.X] : [p.X, p.Y, p.R];
+/** Distanza di un foro dal bordo della placca: positiva dentro, zero sul bordo. */
+export const distanzaBordo = (p, x, y) => dalBordo(x, y, ...contorno(p));
+/** Un foro con il centro sul bordo ne taglia metà: è il mezzo foro sul lato. */
+export const sulBordo = (p, { x, y }) => Math.abs(distanzaBordo(p, x, y)) < .05;
+
+/** Il punto del bordo più vicino, con la direzione che esce dalla placca. */
+export function alBordo(p, x, y){
+  const [X, Y, R] = contorno(p), r = Math.min(R, X / 2, Y / 2);
+  const a = Math.abs(x) - X / 2 + r, b = Math.abs(y) - Y / 2 + r, sx = x < 0 ? -1 : 1, sy = y < 0 ? -1 : 1;
+  const tondo = a > 0 && b > 0, l = Math.hypot(a, b);
+  const [nx, ny] = tondo ? [a / l, b / l] : a > b ? [1, 0] : [0, 1];
+  const q = v => +v.toFixed(3) || 0;
+  return { tondo, nx:nx * sx, ny:ny * sy,
+    x: q(tondo ? sx * (X / 2 - r + r * nx) : nx ? sx * X / 2 : x),
+    y: q(tondo ? sy * (Y / 2 - r + r * ny) : ny ? sy * Y / 2 : y) };
+}
+
+/** I mezzi fori restano sul bordo quando la placca cambia misura. */
+function seguiBordo(prima, p, chiave){
+  for (const f of foriCavo(prima)){
+    if (f.i > p.nCavi || [`c${f.i}x`, `c${f.i}y`].includes(chiave) || !sulBordo(prima, f)) continue;
+    const q = alBordo(p, f.x * p.X / prima.X, f.y * contorno(p)[1] / contorno(prima)[1]);
+    p[`c${f.i}x`] = q.x; p[`c${f.i}y`] = q.y;
+  }
+}
+
 function verificaCavi(p, r){
   const fori = foriCavo(p), t = tonda(p), Y = t ? p.X : p.Y, c = p.smusso, D = p.svaso ? svasoD(p) : p.foroD;
   const L = o => [p.lx - 2 * o, (t ? p.lx : p.ly) - 2 * o], [vx, vy] = L(p.gioco + BORDO);
   fori.forEach((f, k) => {
-    const nome = `foro cavo ${f.i}`;
-    parete(r, dalBordo(f.x, f.y, p.X - 2 * c, Y - 2 * c, t ? 1e3 : Math.max(0, p.R - c)) - f.d / 2, `fra ${nome} e bordo`);
+    const nome = `foro cavo ${f.i}`, mezzo = sulBordo(p, f), b = alBordo(p, f.x, f.y);
+    if (mezzo){
+      const inX = Math.abs(b.nx) > .5;
+      if (!b.tondo) parete(r, (inX ? Y / 2 - Math.abs(f.y) : p.X / 2 - Math.abs(f.x)) - f.d / 2, `fra ${nome} e angolo`);
+      parete(r, (inX ? p.X : Y) - f.d / 2, `fra ${nome} e lato opposto`);
+      /* la placca sborda dalla scatola: un mezzo foro piccolo si apre sul muro */
+      const manca = -dalBordo(f.x, f.y, ...L(0), t ? 1e3 : 3);
+      if (f.d / 2 <= manca) r.avvisi.push(`Il mezzo ${nome} si apre sul muro: il vano della scatola comincia a circa ${it(manca)} mm dal bordo. Se il cavo esce da lì, serve un diametro oltre ${Math.ceil(2 * manca)} mm.`);
+    }
+    else if (distanzaBordo(p, f.x, f.y) < f.d / 2)
+      r.errori.push(`Il ${nome} taglia il bordo: spostalo più dentro, oppure mettilo a X ${it(b.x)}, Y ${it(b.y)} per un mezzo foro sul lato.`);
+    else parete(r, dalBordo(f.x, f.y, p.X - 2 * c, Y - 2 * c, t ? 1e3 : Math.max(0, p.R - c)) - f.d / 2, `fra ${nome} e bordo`);
     for (const q of fori.slice(k + 1)) parete(r, Math.hypot(f.x - q.x, f.y - q.y) - (f.d + q.d) / 2, `fra i fori cavo ${f.i} e ${q.i}`);
     /* la vite è un'asola orizzontale: conta la distanza dal suo asse, non dal centro */
     const v = Math.min(...vitiPlacca(p).map(([x, y]) => Math.hypot(Math.max(0, Math.abs(f.x - x) - p.asola / 2), f.y - y)));
     if (v < Infinity) parete(r, v - (f.d + D) / 2, `fra ${nome} e vite`);
-    if (p.incastro && dalBordo(f.x, f.y, vx, vy, t ? 1e3 : 3 - BORDO) < f.d / 2)
+    if (p.incastro && !mezzo && dalBordo(f.x, f.y, vx, vy, t ? 1e3 : 3 - BORDO) < f.d / 2)
       r.errori.push(`Il ${nome} taglia il bordo a incastro: spostalo verso il centro.`);
   });
 }
@@ -519,6 +556,7 @@ export const FAMIGLIE = {
       ]),
     ],
     auto(p){ const { X, Y, viti, ix, iy, lx, ly } = SCATOLE[p.scatola]; return { X, Y, viti, ix, iy, lx, ly, ...disponiCavi(p) }; },
+    segui: seguiBordo,
     /* i link di prima avevano un solo foro, al centro */
     vecchio(q, p){ if (!q.has('nCavi') && +q.get('cavo') > 0){ p.nCavi = 1; p.c1d = sanaNum({ min:1, max:150, def:10 }, q.get('cavo')); } },
     titolo: p => `Copriscatola ${SCATOLE[p.scatola].nome}`,
@@ -679,6 +717,7 @@ export function imposta(stato, chiave, valore){
     prima = { ...dopo };
     if (!mosso) break;
   }
+  F.segui?.(stato.p, p, chiave);
   return { ...stato, p };
 }
 

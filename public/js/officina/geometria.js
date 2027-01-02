@@ -7,7 +7,7 @@
    Z in alto, pezzo appoggiato a z = 0. Nessun DOM: gira nel Worker e nei test.
    ===================================================================== */
 import { BORDO, FAMIGLIE, PIATTO, SOLIDI, altezzaTesta, haFori, norma, nuovoStato, profiloFiletto,
-         raggioBombata, foriCavo, svasoD, verifica, vitiPlacca, titolo, it, sigla } from './catalogo.js';
+         raggioBombata, foriCavo, sulBordo, svasoD, verifica, vitiPlacca, titolo, it, sigla } from './catalogo.js';
 
 const TAU = Math.PI * 2;
 const MARGINE = 5, SPAZIO = 6;
@@ -323,7 +323,9 @@ export function creaOfficina(wasm){
         sagoma(X - 2 * BORDO, Y - 2 * BORDO, 3 - BORDO, p.lh + 2, p.h - 1))]);
     }
     /* la X si specchia: le quote sono viste dal davanti, qui si guarda il retro */
-    const fori = foriCavo(p).map(f => sposta(cil(f.d / 2, p.h + 2, -1), -f.x, f.y));
+    const fori = foriCavo(p).map(f =>
+      /* il mezzo foro attraversa anche il bordo a incastro: il cavo passa di lì */
+      sposta(cil(f.d / 2, p.h + 2 + (p.incastro && sulBordo(p, f) ? p.lh : 0), -1), -f.x, f.y));
     if (p.viti !== '0'){
       const r = p.foroD / 2, asola = m => p.asola > .01
         ? K(Manifold.hull([sposta(m, -p.asola / 2, 0), sposta(m, p.asola / 2, 0)])) : m;

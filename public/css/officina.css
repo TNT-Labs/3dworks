@@ -58,6 +58,7 @@ select.campo option,select.campo optgroup{background:var(--panel2);color:var(--i
 .pianta-foro{cursor:grab;touch-action:none}
 .pianta-foro:active{cursor:grabbing}
 .pianta-foro circle{fill:var(--acc-soft);stroke:var(--acc);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.pianta-mezzo circle{fill:var(--bg)}
 .pianta-foro text{fill:var(--ink);font-family:var(--mono);text-anchor:middle;dominant-baseline:central;pointer-events:none}
 #ridisponi{margin:4px 0 0}
 
