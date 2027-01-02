@@ -39,7 +39,7 @@ testo, nessun export. È una vetrina, non un editor.
 **Officina** — `/officina.html`, senza account.
 Pezzi meccanici con le misure che si vogliono: viti e bulloni, dadi, rondelle,
 distanziali, piastre forate, staffe, ingranaggi, scatole con coperchio, copriscatola
-per scatole elettriche a muro (503, 504, 506L, tonde, derivazione) e un
+per scatole elettriche a muro (503, 504, 506L, tonde, derivazione), O-ring in TPU o TPA e un
 **pezzo libero** che somma, sottrae e interseca solidi. Vedi [Officina](#officina).
 
 ### Il codice di produzione

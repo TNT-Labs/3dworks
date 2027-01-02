@@ -15,6 +15,8 @@ export const PARETE_OK = 1.2;
 /** Sotto questo non è più un pezzo sottile, è una mesh che si buca. */
 export const PARETE_MIN = .05;
 export const SOLIDI_MAX = 24;
+/** Numero all'italiana, al massimo due decimali. */
+export const it = n => String(+Number(n).toFixed(2)).replace('.', ',');
 /** Spessore del bordo a incastro dei copriscatola. */
 export const BORDO = 1.6;
 
@@ -160,6 +162,32 @@ export const SCATOLE = {
 };
 const tonda = p => p.scatola === 'tonda';
 const conViti = p => p.viti !== '0';
+
+/* ================= O-ring =================
+   Serie in pollici AS568 (sezioni 1,78 · 2,62 · 3,53): diametro interno in
+   millesimi di pollice, dal primo numero in avanti. Le metriche non seguono una
+   sola norma: sono le coppie interno × sezione che si trovano nei cofanetti. */
+const AS568 = [
+  [6,   70,  [114, 145, 176, 208, 239, 301, 364, 426, 489, 551, 614, 676, 739, 801, 864, 926, 989, 1051, 1114, 1176, 1239, 1301, 1364]],
+  [110, 103, [362, 424, 487, 549, 612, 674, 737, 799, 862, 924, 987, 1049, 1112]],
+  [210, 139, [734, 796, 859, 921, 984, 1046, 1109, 1171, 1234, 1296, 1359, 1421, 1484]],
+];
+const METRICI = [
+  [1.5, [3, 4, 5, 6, 8, 10, 12, 15]],
+  [2,   [4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 30]],
+  [3,   [10, 12, 15, 18, 20, 22, 25, 30, 35, 40, 50]],
+  [4,   [20, 25, 30, 35, 40, 50, 60, 80]],
+];
+/** Gruppi del menu: [nome, [{ v:{di, s}, t }]] */
+export const ORING = [
+  ...METRICI.map(([s, l]) => [`Metrici, sezione ${it(s)} mm`, l.map(di => ({ v:{ di, s }, t:`${it(di)} × ${it(s)}` }))]),
+  ...AS568.map(([n, cs, l]) => { const s = quotaMm(cs / 1000); return [`AS568, sezione ${it(s)} mm`,
+    l.map((id, i) => { const di = quotaMm(id / 1000); return { v:{ di, s }, t:`${String(n + i).padStart(3, '0')} · ${it(di)} × ${it(s)}` }; })]; }),
+];
+/** Densità in g/cm³: il TPA è più leggero del TPU. */
+export const FLESSIBILI = { tpu:{ nome:'TPU', densita:1.21 }, tpa:{ nome:'TPA', densita:1.03 } };
+const PETG = { nome:'PETG', densita:1.27 };
+export const materiale = ({ fam, p }) => fam === 'oring' ? FLESSIBILI[p.mat] : PETG;
 
 const conTesta = p => p.testa !== 'nessuna';
 const conImpronta = p => p.impronta !== 'nessuna';
@@ -451,6 +479,31 @@ export const FAMIGLIE = {
     },
   },
 
+  oring: {
+    nome:'O-ring', nota:'guarnizione flessibile in TPU o TPA',
+    sezioni: [
+      sez('Guarnizione', [
+        num('di', 'Diametro interno', 20, .5, 210, .01, { serie:ORING }),
+        num('s', 'Sezione', 3, 1, 20, .01, { nota:'spessore del cordone · diametro esterno = interno + 2 × sezione' }),
+        sel('forma', 'Forma della sezione', 'tonda', [['tonda', 'Tonda (O-ring)'], ['quadra', 'Quadra']]),
+        num('base', 'Spianatura di appoggio', .15, 0, 3, .05, { se: p => p.forma === 'tonda',
+          nota:'toglie una fettina sotto, così la prima linea aderisce al piatto · 0 = sezione tutta tonda' }),
+      ]),
+      sez('Stampa', [
+        sel('mat', 'Materiale', 'tpu', [['tpu', 'TPU'], ['tpa', 'TPA']], {
+          nota:"nello slicer scegli il profilo del tuo filamento flessibile: il 3MF imposta pieno, perimetri e strati, non le temperature · filamento asciutto, 20-40 mm/s · per tenute ferme a bassa pressione, da provare prima dell'uso: mai per gas, freni o impianti in pressione" }),
+        copie,
+      ]),
+    ],
+    auto: p => ({ base: arr(.05 * p.s, .05) }),
+    titolo: p => `O-ring ${it(p.di)} × ${it(p.s)}`,
+    verifica(p, r){
+      if (p.forma === 'tonda' && p.base > .25 * p.s) r.errori.push('La spianatura toglie troppo: al massimo un quarto della sezione.');
+      if (p.s < 1.5) r.avvisi.push("Sezione sotto 1,5 mm: con un ugello da 0,4 sono tre cordoli, la tenuta è incerta.");
+      if (p.di < p.s) r.avvisi.push('Foro più piccolo della sezione: con un filamento flessibile può chiudersi.');
+    },
+  },
+
   libero: {
     nome:'Pezzo libero', nota:'somma e sottrai solidi',
     sezioni: [],
@@ -627,7 +680,6 @@ export const nomeFile = (s, ext) => 'officina-' + titolo(s).toLowerCase()
   .replace(/ø/g, 'd').replace(/ × /g, 'x').replace(/,/g, '.').replace(/[^a-z0-9.]+/g, '-') + '.' + ext;
 
 /* ================= regole condivise ================= */
-export const it = n => String(+Number(n).toFixed(2)).replace('.', ',');
 const siglaD = d => (MISURE.includes(d) ? 'M' : 'Ø') + it(d);
 /** «M8», «1/4"-20 UNC», «Ø9,3»: un diametro in pollici con un passo che non è
     né UNC né UNF non è una misura americana, e non ne porta il nome. */

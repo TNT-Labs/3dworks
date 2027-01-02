@@ -322,6 +322,20 @@ test('il pezzo libero si compone nella pagina e il link lo riapre uguale', async
   assert.equal(await page.inputValue('#s3_a'), '90');
 });
 
+test("l'O-ring si sceglie dal menu o su misura", async () => {
+  await page.goto(base + '/officina.html');
+  await page.click('[data-f=oring]');
+  const scheda = t => page.waitForFunction(t => document.getElementById('capTxt').textContent.startsWith(t), t, { timeout: SLOW });
+  await scheda('O-ring 20 × 3 ·');
+  await page.selectOption('#misura', { label:'014 · 12,42 × 1,78' });
+  await scheda('O-ring 12,42 × 1,78 ·');
+  assert.equal(await page.inputValue('#f_s'), '1.78');
+  assert.match(await page.textContent('#misure'), /in TPU/);
+  await page.fill('#f_di', '13.5');
+  await scheda('O-ring 13,5 × 1,78 ·');
+  assert.equal(await page.inputValue('#misura'), '', 'fuori serie il menu dice «Su misura»');
+});
+
 test('file di una versione precedente rimasti in cache non si mescolano con quella nuova', async () => {
   /* tutti gli indirizzi senza impronta, e quelli di un'altra versione, restano
      vecchi per un'ora: è ciò che succede nel browser dopo un aggiornamento */

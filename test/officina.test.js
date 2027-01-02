@@ -169,6 +169,25 @@ test('larghezza, altezza e filetto del dado si decidono uno per uno', () => {
   vicino(v.parti[1].Y, 30, .02, 'dado abbinato'); vicino(v.parti[1].Z, 3, 1e-3);
 });
 
+test('gli O-ring hanno interno e sezione chiesti, pieni e in flessibile', () => {
+  for (const { v } of C.ORING.flatMap(([, l]) => l)) for (const forma of ['tonda', 'quadra']){
+    const s = con('oring', { ...v, forma }), { X, Z, pos } = costruisci(s).parti[0];
+    vicino(X, v.di + 2 * v.s, .05, 'esterno');
+    vicino(Z, v.s - (forma === 'tonda' ? s.p.base : 0), .02, 'altezza');
+    let r = Infinity; for (let i = 0; i < pos.length; i += 3) r = Math.min(r, Math.hypot(pos[i], pos[i+1]));
+    vicino(2 * r, v.di, .05, 'interno');
+  }
+  const voci = C.ORING.flatMap(([, l]) => l.map(q => q.t));
+  for (const t of ['014 · 12,42 × 1,78', '112 · 12,37 × 2,62', '214 · 24,99 × 3,53', '028 · 34,65 × 1,78', '222 · 37,69 × 3,53']) assert.ok(voci.includes(t), t);
+  for (const q of [{ di:.5, s:1 }, { di:180, s:20 }, { base:0 }]) costruisci(con('oring', q), { taglio:true });
+  assert.match(C.verifica(con('oring', { base:2 })).errori.join(), /spianatura/);
+  const R = ricetta(V.RECIPE, costruisci(con('oring')).parti[0]);
+  assert.deepEqual([R.infill, R.pattern, R.seam], [100, 'concentric', 'random']);
+  assert.ok(R.walls * 2 * R.width >= 3);
+  assert.equal(C.materiale(con('oring', { mat:'tpa' })).nome, 'TPA');
+  assert.equal(C.materiale(con('dado')).nome, 'PETG');
+});
+
 test('i copriscatola hanno placca e interassi della scatola scelta', () => {
   for (const [scatola, q] of Object.entries(C.SCATOLE)) for (const extra of [{}, { incastro:true }, { viti:'0', incastro:true, cavo:20 }, { viti:'4' }]){
     const s = con('placca', { scatola, ...extra });
