@@ -339,6 +339,13 @@ export function creaOfficina(wasm){
     return fori.length ? meno(corpo, ...fori) : corpo;
   }
 
+  function oring(p){
+    const R = (p.di + p.s) / 2, r = p.s / 2, tonda = p.forma === 'tonda', giu = tonda ? p.base : 0;
+    const sezione = tonda ? poligono(lati(r), r) : rettangolo(p.s, p.s, Math.min(.3, p.s * .1));
+    const m = sposta(tornito(sezione.map(([x, y]) => [x + R, y]), lati(R + r)), 0, 0, r - giu);
+    return giu > 0 ? K(m.trimByPlane([0, 0, 1], 0)) : m;
+  }
+
   function solido(s, filettoLiscio){
     const c = s.c ?? s.a;
     let m, h = c;
@@ -415,6 +422,7 @@ export function creaOfficina(wasm){
       case 'ingranaggio': return uno(ingranaggio(p));
       case 'scatola': return scatola(p);
       case 'placca': return uno(placca(p));
+      case 'oring': return uno(oring(p));
       case 'libero': return uno(libero(solidi));
     }
     throw new Error('famiglia sconosciuta: ' + fam);

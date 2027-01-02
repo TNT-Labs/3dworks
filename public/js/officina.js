@@ -4,14 +4,13 @@
    qui. Tutta la geometria sta nel Worker; niente viene spedito al server.
    ===================================================================== */
 import { FAMIGLIE, FAMIGLIA_KEYS, MISURE, OPERAZIONI, POLLICI, POSA, SOLIDI, SOLIDI_MAX, altezzaTesta, codifica, decodifica, frazione, fuoriNorma,
-         imposta, impostaMisura, it, nomeFile, nuovoSolido, nuovoStato, profiloFiletto, ripristina, sanaSolido, titolo } from './officina/catalogo.js';
+         imposta, impostaMisura, it, materiale, nomeFile, nuovoSolido, nuovoStato, profiloFiletto, ripristina, sanaSolido, titolo } from './officina/catalogo.js';
 import { ScenaPezzi } from './officina/scena.js';
 import { saveBlob } from './exporter.js';
 import { fmtBytes } from './format.js';
 import { toast } from './toast.js';
 
 const $ = id => document.getElementById(id);
-const DENSITA_PETG = 1.27;
 
 function fatale(msg){
   $('fatalMsg').textContent = msg;
@@ -85,12 +84,13 @@ function scheda(r){
   $('caption').className = 'stage-caption ' + (r.ok ? r.avvisi.length ? 'warn' : 'ok' : 'bad');
   $('capDot').className = 'dot ' + (r.ok ? r.avvisi.length ? 'warn' : 'ok' : 'bad');
   $('capTxt').textContent = r.ok ? `${titolo(stato)} · ${mm(X)} × ${mm(Y)} × ${mm(Z)} mm` : r.errori[0];
+  const { nome: mat, densita } = materiale(stato), g = r.volume / 1000 * densita;
   const righe = r.parti ? [
     ...r.parti.map(q => [r.parti.length > 1 ? q.nome : 'Ingombro', `${mm(q.X)} × ${mm(q.Y)} × ${mm(q.Z)} mm`]),
     ...datiFiletto(),
     ['Pezzi sul piatto', String(r.piatto.posti.length)],
     ['Volume', r.volume < 1000 ? `${it(r.volume.toFixed(r.volume < 10 ? 2 : 0))} mm³` : `${it((r.volume / 1000).toFixed(r.volume < 1e4 ? 2 : 1))} cm³`],
-    ['Peso massimo in PETG', r.volume * DENSITA_PETG < 100 ? 'meno di 0,1 g' : `${it((r.volume / 1000 * DENSITA_PETG).toFixed(r.volume < 1e4 ? 1 : 0))} g`],
+    [`Peso massimo in ${mat}`, g < .1 ? 'meno di 0,1 g' : `${it(g.toFixed(r.volume < 1e4 ? 1 : 0))} g`],
   ] : [];
   $('misure').replaceChildren(...righe.map(([k, v]) => crea('div', { class:'row' },
     crea('span', { class:'k' }, k), crea('span', { class:'dots' }), crea('span', { class:'v' }, v))));
@@ -202,12 +202,25 @@ function campoMisura(f){
   return { el, aggiorna(){ el.hidden = !(f.se?.(stato.p) ?? true); norma.hidden = !fuoriNorma(stato); s.value = corrente(stato.p); } };
 }
 
+/** Menu delle coppie di misure comuni: compila più campi insieme. */
+function campoSerie(f){
+  const voci = f.serie.flatMap(([, l]) => l.map(q => q.v));
+  const s = selettore('misura', [['', 'Su misura']], i => {
+    if (i === ''){ s.blur(); $('f_' + f.k).focus(); $('f_' + f.k).select(); return; }
+    cambia(Object.entries(voci[i]).reduce((q, [k, v]) => imposta(q, k, v), stato), { subito:true });
+  });
+  let n = 0;
+  s.append(...f.serie.map(([label, l]) => crea('optgroup', { label }, ...l.map(q => crea('option', { value:String(n++) }, q.t)))));
+  return { el: crea('div', { class:'ctl ctl--riga' }, crea('label', { htmlFor:'misura' }, 'Misura'), s),
+    aggiorna(){ const i = voci.findIndex(v => Object.entries(v).every(([k, x]) => stato.p[k] === x)); s.value = i < 0 ? '' : String(i); } };
+}
+
 function modulo(){
   campi = [];
   const sezioni = FAMIGLIE[stato.fam].sezioni.map(({ titolo: t, campi: lista }) => {
     const miei = lista.flatMap(f => {
       const c = { num:campoNumero, sel:campoScelta, si:campoSi }[f.t](f);
-      return f.misura ? [campoMisura(f), c] : [c];
+      return f.misura ? [campoMisura(f), c] : f.serie ? [campoSerie(f), c] : [c];
     });
     campi.push(...miei);
     return crea('section', {}, crea('h2', { class:'sec' }, t), ...miei.map(c => c.el));
